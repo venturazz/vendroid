@@ -379,7 +379,8 @@ try {
   await browser.close();
   server.kill('SIGTERM');
   nr.close();
-  fs.rmSync(tmp, { recursive: true, force: true });
+  await new Promise((r) => { server.once('exit', r); setTimeout(r, 5000); });
+  try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (e) { console.warn(`[ui] cleanup: ${e.message}`); }
 }
 
 if (problems.length) {
