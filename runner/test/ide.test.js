@@ -71,8 +71,8 @@ test.before(async () => {
   const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: PASSWORD }) });
   ctx = { tmp, env, base, proc, nr, hm, hermes, cookie: login.headers.get('set-cookie').split(';')[0], logs: () => logs };
 });
-test.after(() => {
-  ctx?.proc.kill('SIGTERM');
+test.after(async () => {
+  if (ctx && ctx.proc.exitCode === null) { const gone = new Promise((r) => { ctx.proc.once('exit', r); setTimeout(r, 6000); }); ctx.proc.kill('SIGTERM'); await gone; }
   ctx?.nr.close();
   ctx?.hm.close();
   if (ctx) fs.rmSync(ctx.tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

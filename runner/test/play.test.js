@@ -62,7 +62,9 @@ test.before(async () => {
   const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'play-test-pass' }) });
   ctx = { tmp, env, base, proc, cookie: login.headers.get('set-cookie').split(';')[0] };
 });
-test.after(() => { ctx?.proc.kill('SIGTERM'); if (ctx) fs.rmSync(ctx.tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+test.after(async () => {
+  if (ctx && ctx.proc.exitCode === null) { const gone = new Promise((r) => { ctx.proc.once('exit', r); setTimeout(r, 6000); }); ctx.proc.kill('SIGTERM'); await gone; }
+  if (ctx) fs.rmSync(ctx.tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
 
 async function api(p, { method = 'GET', body, raw } = {}) {
   const r = await fetch(ctx.base + p, { method, headers: { Cookie: ctx.cookie, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined });
