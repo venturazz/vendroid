@@ -2,9 +2,10 @@
 // navigation bar. Other modules ask for a view with emit('reveal', view); on desktop that is a no-op.
 import { $, app, on, pref, setPref } from './core.js';
 import { toggleAi } from './ai.js';
+import { toggleDevPanel } from './mirror.js';
 
 const mq = matchMedia('(max-width: 760px)');
-const VIEWS = ['files', 'code', 'build', 'ai'];
+const VIEWS = ['files', 'code', 'build', 'device', 'ai'];
 let view = pref('mview', 'code');
 
 export const isPhone = () => mq.matches;
@@ -19,6 +20,7 @@ function apply() {
   if (view === 'files') $('sidebar').hidden = false;
   if (view === 'build') { $('bottom').classList.remove('collapsed'); $('bottomToggle').textContent = '▾'; }
   if (view === 'ai' && $('aipanel').hidden) toggleAi(true, { reveal: false });
+  if (view === 'device' && $('devpanel').hidden) toggleDevPanel(true, { reveal: false });
   if (view === 'code') $('mnavCode').classList.remove('badge-dot');
   if (view === 'build') $('mnavBuild').classList.remove('badge-dot');
 }

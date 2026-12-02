@@ -378,3 +378,30 @@ body.phone .shortcuts{display:none}
 .netlog{max-height:220px;overflow:auto;font-size:12px;border:1px solid var(--bd);border-radius:6px;padding:4px 8px;margin-top:6px}
 .netrow{padding:4px 0;border-bottom:1px solid var(--bd);word-break:break-word}
 .netrow:last-child{border-bottom:0}
+
+/* ---- Running Devices (live display), docked right like Android Studio */
+.devpanel{width:var(--dev-w,340px);min-width:240px;max-width:60vw;background:var(--bg1);display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--bd)}
+.devpanel[hidden]{display:none}
+#btnDevToggle.on,#btnAiToggle.on{opacity:1}
+.mr-bar{display:flex;gap:6px;align-items:center;padding:0 8px 6px;flex:none}
+.mr-bar select:first-child{flex:1;min-width:0}
+.mr-main{flex:1;min-height:0;display:flex}
+.mr-stage{flex:1;min-width:0;position:relative;display:grid;place-items:center;background:#010409;border-top:1px solid var(--bd);overflow:hidden}
+.mr-stage canvas,.mr-stage img{display:block;border-radius:14px;box-shadow:0 0 0 6px #20262f,0 0 0 7px #363d47,0 12px 30px #000a;touch-action:none;cursor:pointer;outline:none;user-select:none;-webkit-user-drag:none;background:#000}
+.mr-stage canvas:focus-visible,.mr-stage img:focus-visible{box-shadow:0 0 0 6px #20262f,0 0 0 8px var(--acc)}
+.mr-hint{position:absolute;left:10px;right:10px;bottom:10px;background:#0d1117e6;border:1px solid var(--bd);border-radius:6px;padding:6px 8px;font-size:12px;text-align:center;pointer-events:none}
+.mr-hint.err{color:#ffb4ae;border-color:var(--err)}.mr-hint.warn{color:#ffd58a;border-color:var(--warn)}
+.mr-tools{width:40px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;border-left:1px solid var(--bd);border-top:1px solid var(--bd);overflow-y:auto}
+.mr-tools button{width:32px;height:30px;padding:0;border:0;background:transparent;font-size:15px;border-radius:5px;color:var(--fg)}
+.mr-tools button:hover{background:var(--bg3)}
+.mr-tools hr{width:22px;margin:3px 0}
+.mr-foot{padding:3px 8px;border-top:1px solid var(--bd);min-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+@media (max-width:900px){
+  body:not(.phone) .devpanel{position:absolute;right:0;top:0;bottom:0;z-index:11;width:min(100vw,360px);box-shadow:-4px 0 20px #0008}
+}
+body.phone .devpanel{display:none;position:static;width:100%;max-width:none;border-left:0}
+body.phone.m-device .devpanel{display:flex;flex:1;min-height:0}
+body.phone.m-device .center{display:none}
+body.phone #devResizer{display:none}
+body.phone .mr-tools{width:46px}
+body.phone .mr-tools button{width:40px;height:38px;font-size:18px}

@@ -793,3 +793,62 @@ test('diagnostics: boot id on /healthz, /api/diag reports uptime, memory and the
   assert.equal(rec.reason, 'running');
   assert.equal(rec.bootId, h.boot);
 });
+
+test('live display: H.264 stream, encoder size fallback, input mapping and validation, Xiaomi input hint', async () => {
+  const S = ctx.env.FAKE_STATE;
+  const D = '10.147.17.9:5555';
+  await api('/api/devices/connect', { method: 'POST', body: { target: D } });
+  assert.equal((await api('/api/config')).data.liveDisplay, true);
+  fs.writeFileSync(path.join(S, 'encoder_fail_720'), '');
+  const ac = new AbortController();
+  const r = await fetch(`${ctx.base}/api/devices/mirror/stream?serial=${D}&quality=normal`, { headers: { Cookie: ctx.cookie }, signal: ac.signal });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('content-encoding'), 'identity');
+  const reader = r.body.getReader();
+  let got = Buffer.alloc(0);
+  while (got.length < 40) got = Buffer.concat([got, Buffer.from((await reader.read()).value)]);
+  assert.deepEqual([...got.subarray(0, 5)], [0, 0, 0, 1, 0x67], 'starts with SPS; the encoder error text is not forwarded');
+  const rec = fs.readFileSync(path.join(S, 'screenrecord'), 'utf8').trim().split('\n');
+  assert.match(rec[0], /--size 720x1600 --bit-rate 1500000/);
+  assert.match(rec.at(-1), /--size 544x1216/, 'retried smaller after "Encoder failed"');
+  const st = (await api(`/api/devices/mirror/status?serial=${D}`)).data;
+  assert.equal(st.active, true);
+  assert.deepEqual(st.display, { w: 1080, h: 2400, rotation: 0 });
+  assert.deepEqual(st.size, { w: 544, h: 1216 });
+
+  const inp = (b) => api('/api/devices/mirror/input', { method: 'POST', body: { serial: D, ...b } });
+  assert.equal((await inp({ type: 'tap', x: 0.5, y: 0.25 })).status, 200);
+  assert.equal((await inp({ type: 'swipe', x1: 0.5, y1: 0.8, x2: 0.5, y2: 0.2, ms: 300 })).status, 200);
+  assert.equal((await inp({ type: 'key', key: 'back' })).status, 200);
+  assert.equal((await inp({ type: 'text', text: 'hello world' })).status, 200);
+  assert.equal((await inp({ type: 'text', text: "x'; reboot" })).status, 400, 'unsafe text refused');
+  assert.equal((await inp({ type: 'tap', x: 2, y: 0 })).status, 400);
+  assert.equal((await inp({ type: 'key', key: 'rm' })).status, 400);
+  assert.equal((await inp({ type: 'shell', cmd: 'reboot' })).status, 400);
+  await sleep(300);
+  assert.deepEqual(fs.readFileSync(path.join(S, 'input'), 'utf8').trim().split('\n'),
+    ['input tap 540 600', 'input swipe 540 1920 540 480 300', 'input keyevent 4', "input text 'hello%sworld'"]);
+  fs.writeFileSync(path.join(S, 'inject_denied'), '');
+  await inp({ type: 'key', key: 'home' });
+  await sleep(300);
+  assert.match((await api(`/api/devices/mirror/status?serial=${D}`)).data.inputError, /USB debugging \(Security settings\)/);
+  fs.rmSync(path.join(S, 'inject_denied'));
+
+  // installing to the mirrored phone pauses the stream, which then resumes with a fresh encoder
+  useFakeGradle('hello-views');
+  const before = fs.readFileSync(path.join(S, 'screenrecord'), 'utf8').trim().split('\n').length;
+  const b = (await api('/api/projects/hello-views/builds', { method: 'POST', body: { task: 'assembleDebug', autoInstallAfterBuild: true, deviceSerial: D } })).data;
+  const fin = await waitBuild(b.id);
+  assert.equal(fin.state, 'succeeded', JSON.stringify(fin));
+  await sleep(400);
+  const after = fs.readFileSync(path.join(S, 'screenrecord'), 'utf8').trim().split('\n').length;
+  assert.ok(after > before, 'encoder restarted after the install');
+  assert.equal((await api(`/api/devices/mirror/status?serial=${D}`)).data.paused, null);
+
+  ac.abort();
+  await sleep(300);
+  assert.equal((await api(`/api/devices/mirror/status?serial=${D}`)).data.active, false, 'closing the viewer stops the stream');
+  fs.rmSync(path.join(S, 'encoder_fail_720'));
+  assert.equal((await fetch(`${ctx.base}/api/devices/mirror/stream?serial=${D}`)).status, 401, 'needs login');
+  assert.equal((await api('/api/devices/mirror/stream?serial=bad%20serial')).status, 400);
+});

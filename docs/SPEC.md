@@ -142,6 +142,16 @@ One full-screen view at a time with a bottom navigation bar: **Files** (explorer
 
 Connect by tunnel address, auto-reconnect with back-off, Reconnect / Restart ADB, device badge.
 
+### 9b. Running Devices (live display)
+
+| ID | Item | Behaviour |
+|---|---|---|
+| D-10 | Panel | 📱 in the activity bar opens a resizable panel docked right (Phone view on phones): phone screen with a device frame, toolbar (power, volume, back, home, recents, type text, screenshot, refresh), status line (Mbps, fps, size) |
+| D-11 | Stream | `adb exec-out screenrecord` raw H.264 → `GET /api/devices/mirror/stream` → WebCodecs `VideoDecoder` → canvas. Nothing on the phone to install. Encoder restarts every 180 s (screenrecord limit) and when the phone rotates. If the size is too large for the phone's encoder (`Encoder failed (err=-38)`) it retries smaller |
+| D-12 | Quality | Hemat 540p 1 Mbps · Normal 720p 1.5 Mbps (default) · Tinggi 720p 3 Mbps. If the browser falls behind by > 1.5 s, the encoder stops, the backlog drains and it restarts one step lower |
+| D-13 | Input | Click = tap, drag = swipe, hold = long press, wheel = scroll, right-click/Esc = Back, typing = text (safe character set), through one persistent `adb shell`. Xiaomi needs *USB debugging (Security settings)*; the panel says so when input is refused |
+| D-14 | Performance | Runs only while the panel is visible, Live is on and the tab is in the foreground; pauses while an APK installs to the same phone; one viewer per phone. **Live** off = tappable screenshots. `LIVE_DISPLAY=off` disables it on the runner. Without WebCodecs H.264 the panel falls back to screenshots |
+
 ## 10. Agent API (M)
 
 | ID | Item | Behaviour |

@@ -52,6 +52,7 @@ export const config = {
   // Toolchain
   androidHome,
   gradleUserHome: env.GRADLE_USER_HOME || path.join(os.homedir(), '.gradle'),
+  liveDisplay: !/^(off|false|0|no)$/i.test(env.LIVE_DISPLAY || ''), // Running Devices panel (screen mirroring)
   adbBin: env.ADB_BIN || (fs.existsSync(adbCandidate) ? adbCandidate : 'adb'),
   javaBin: env.JAVA_HOME ? path.join(env.JAVA_HOME, 'bin', 'java') : 'java',
   gradleJvmArgs: env.GRADLE_JVM_ARGS || '-Xmx4096m -XX:+UseG1GC -Dfile.encoding=UTF-8',

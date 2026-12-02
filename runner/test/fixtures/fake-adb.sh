@@ -17,7 +17,16 @@ case "$1" in
   kill-server|start-server) exit 0 ;;
   version) echo "Android Debug Bridge version 1.0.41"; exit 0 ;;
   install) echo "Performing Streamed Install"; echo "Success"; echo "$SERIAL $*" >> "$S/installs"; exit 0 ;;
-  exec-out) printf '\211PNG\r\n\032\nfakepng'; exit 0 ;;
+  exec-out)
+    if [ "$2" = "screenrecord" ]; then
+      echo "$*" >> "$S/screenrecord"
+      case "$*" in *"--size 720x"*) [ -f "$S/encoder_fail_720" ] && { echo "Encoder failed (err=-38)"; exit 1; } ;; esac
+      # SPS, PPS, IDR, then a P frame every 100 ms (tiny fake H.264 Annex-B)
+      printf '\000\000\000\001\147\102\300\037\332\001\000\000\000\001\150\316\074\200\000\000\000\001\145\210\204\000\063'
+      i=0; while [ $i -lt 300 ]; do sleep 0.1; printf '\000\000\000\001\101\232\002\003'; i=$((i+1)); done
+      exit 0
+    fi
+    printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAADYAAAB4CAAAAACcfF4dAAAAMElEQVR4nO3LMQ0AAAwDoEqrf1X1sGQf/KQn0TRN0zRN0zRN0zRN0zRN0zRN037bALGhVFtM6r8xAAAAAElFTkSuQmCC' | base64 -d; exit 0 ;; # 54x120 grey PNG
   logcat)
     [ "$2" = "-c" ] && exit 0
     echo "11-25 10:00:00.100  100  100 I MyTag   : hello world"
@@ -28,7 +37,16 @@ case "$1" in
     exec sleep 60 ;;
   shell)
     shift
+    if [ $# -eq 0 ]; then # persistent input shell: commands on stdin
+      while read -r line; do
+        echo "$line" >> "$S/input"
+        [ -f "$S/inject_denied" ] && echo "java.lang.SecurityException: Injecting input events requires the caller to have the INJECT_EVENTS permission."
+      done
+      exit 0
+    fi
     case "$1" in
+      wm) echo "Physical size: 1080x2400" ;;
+      dumpsys*) echo "    SurfaceOrientation: $(cat "$S/rotation" 2>/dev/null || echo 0)" ;;
       monkey) echo "Events injected: 1" ;;
       am) exit 0 ;;
       pm) echo "Success" ;;

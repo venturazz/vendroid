@@ -277,6 +277,33 @@ try {
   await page.waitForSelector('#scSave:not([hidden])');
   await shot('device');
 
+  step('running devices: live display panel, input, stops when hidden or closed');
+  await page.click('#btnDevToggle');
+  await page.waitForSelector('#devpanel:not([hidden])');
+  await page.waitForFunction(() => document.querySelector('#mrSerial').value !== '', null, { timeout: 15000 });
+  // Either live H.264 frames (Chrome with codecs) or the screenshot fallback (Chromium without H.264)
+  await page.waitForFunction(() => /Mbps/.test(document.querySelector('#mrStat').textContent) || !document.querySelector('#mrImg').hidden, null, { timeout: 20000 })
+    .catch(() => problems.push('Running Devices showed neither a live stream nor a screenshot'));
+  const decoderMode = await page.evaluate(() => (document.querySelector('#mrImg').hidden ? 'live' : 'screenshot'));
+  console.log(`[ui] running devices mode: ${decoderMode}`);
+  const box = await page.$eval('#mrStage', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; });
+  if (box.w < 150 || box.h < 200) problems.push(`device stage too small: ${box.w}x${box.h}`);
+  const view = await page.evaluate(() => { const v = document.querySelector('#mrImg').hidden ? document.querySelector('#mrCanvas') : document.querySelector('#mrImg'); const r = v.getBoundingClientRect(); return { r: r.width / r.height, w: r.width }; });
+  if (Math.abs(view.r - 0.45) > 0.03) problems.push(`phone aspect not kept: ${view.r.toFixed(3)}`);
+  await page.mouse.click(box.x, box.y);
+  await page.click('#devpanel [data-key=home]');
+  const inputFile = path.join(tmp, 'adb', 'input');
+  for (let i = 0; i < 30 && !(fs.existsSync(inputFile) && fs.readFileSync(inputFile, 'utf8').includes('keyevent 3')); i++) await page.waitForTimeout(100);
+  const sent = fs.existsSync(inputFile) ? fs.readFileSync(inputFile, 'utf8') : '';
+  if (!/input tap \d+ \d+/.test(sent)) problems.push(`tap did not reach the phone: ${JSON.stringify(sent)}`);
+  if (!sent.includes('input keyevent 3')) problems.push('Home button did not reach the phone');
+  await shot('running-devices');
+  await page.click('#mrClose');
+  await page.waitForSelector('#devpanel', { state: 'hidden' });
+  await page.waitForTimeout(500);
+  const st = await page.evaluate(async () => (await (await fetch(`/api/devices/mirror/status?serial=${encodeURIComponent(document.querySelector('#mrSerial').value)}`)).json()));
+  if (st.active) problems.push('live stream kept running after closing the panel');
+
   step('publish: Play checklist, upload key, signed AAB');
   fs.writeFileSync(path.join(projDir(), 'FAKE_AAB'), aab(16384));
   await page.click('.activitybar [data-view=publish]');

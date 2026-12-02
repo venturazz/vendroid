@@ -66,6 +66,7 @@
     <button data-view="git" title="Source Control (Ctrl+Shift+G)">⎇<span id="gitBadge" class="dot" hidden></span></button>
     <button data-view="publish" title="Publish to Google Play">🚀<span id="playBadge" class="dot warn" hidden></span></button>
     <span class="grow"></span>
+    <button id="btnDevToggle" title="Running Devices: live phone screen">📱</button>
     <button id="btnAiToggle" title="AI Assistant (Ctrl+I)">✨</button>
   </nav>
 
@@ -190,6 +191,40 @@
     </section>
   </section>
 
+  <div class="resizer v" data-resize="dev" id="devResizer" hidden></div>
+  <aside class="devpanel" id="devpanel" hidden>
+    <div class="pane-head"><span>📱 RUNNING DEVICES</span><span class="grow"></span>
+      <button class="icon" id="mrClose" title="Close">✕</button>
+    </div>
+    <div class="mr-bar">
+      <select id="mrSerial" title="Phone"></select>
+      <label class="chk small"><input type="checkbox" id="mrLive"> Live</label>
+      <select id="mrQuality" title="Quality (Hemat 540p 1 Mbps · Normal 720p 1.5 Mbps · Tinggi 720p 3 Mbps)">
+        <option value="low">Hemat</option><option value="normal">Normal</option><option value="high">Tinggi</option>
+      </select>
+    </div>
+    <div class="mr-main">
+      <div class="mr-stage" id="mrStage">
+        <canvas id="mrCanvas" width="540" height="1200" tabindex="0" aria-label="Phone screen: click to tap, drag to swipe, wheel to scroll, right-click for Back, type to enter text"></canvas>
+        <img id="mrImg" alt="Phone screenshot" tabindex="0" hidden>
+        <div id="mrHint" class="mr-hint" hidden></div>
+      </div>
+      <div class="mr-tools" role="toolbar" aria-label="Device controls">
+        <button data-key="power" title="Power">⏻</button>
+        <button data-key="volup" title="Volume up">🔊</button>
+        <button data-key="voldown" title="Volume down">🔉</button>
+        <hr>
+        <button data-key="back" title="Back (Esc / right-click)">◁</button>
+        <button data-key="home" title="Home">○</button>
+        <button data-key="recents" title="Recent apps">▢</button>
+        <hr>
+        <button id="mrType" title="Type text">⌨</button>
+        <button id="mrShot" title="Save screenshot (PNG)">📷</button>
+        <button id="mrRefresh" title="Refresh the picture">⟳</button>
+      </div>
+    </div>
+    <div class="mr-foot"><span id="mrStat" class="muted small"></span></div>
+  </aside>
   <div class="resizer v" data-resize="ai" id="aiResizer" hidden></div>
   <aside class="aipanel" id="aipanel" hidden>
     <div class="pane-head"><span>✨ AI ASSISTANT</span><span class="grow"></span>
@@ -233,6 +268,7 @@
   <button data-mview="files" title="Files, search, git, publish">🗂<span>Files</span></button>
   <button data-mview="code" id="mnavCode" title="Editor">📝<span>Code</span></button>
   <button data-mview="build" id="mnavBuild" title="Build output, logcat, device">⚒<span>Build</span></button>
+  <button data-mview="device" title="Running device">📱<span>Phone</span></button>
   <button data-mview="ai" title="AI assistant">✨<span>AI</span></button>
 </nav>
 

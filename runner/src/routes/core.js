@@ -40,6 +40,7 @@ export function register(router, { watchdog, clientIp, builds }) {
     gitIdentity: { name: config.gitUserName, email: config.gitUserEmail },
     gitWebhook: { enabled: !!config.gitWebhookSecret, path: '/api/hooks/git', branch: config.autoBuildBranch || null },
     autoReconnect: watchdog.view(),
+    liveDisplay: config.liveDisplay,
     workspacesDir: config.workspacesDir,
   }));
 }

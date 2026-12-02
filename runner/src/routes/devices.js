@@ -2,6 +2,7 @@ import { config } from '../config.js';
 import { sendJson } from '../http.js';
 import { openSse } from '../sse.js';
 import * as adbm from '../adb.js';
+import * as mirror from '../mirror.js';
 import { HttpError, bad, isLevel, isTcpTarget } from '../validate.js';
 import { str, serialOf, pkgOf } from './util.js';
 
@@ -49,6 +50,16 @@ export function register(router, { builds, projects, watchdog }) {
     res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'no-store' });
     res.end(png);
   });
+
+  // ---- live display (Running Devices)
+  router.get('/api/devices/mirror/stream', async (req, res, { url }) => {
+    await mirror.attach(serialOf(url.searchParams.get('serial')), url.searchParams.get('quality') || 'normal', req, res);
+  });
+  router.get('/api/devices/mirror/status', (req, res, { url }) => sendJson(res, 200, mirror.status(serialOf(url.searchParams.get('serial')))));
+  router.post('/api/devices/mirror/input', async (req, res, { body }) => sendJson(res, 200, await mirror.input(serialOf(body.serial), body)));
+  router.post('/api/devices/mirror/keyframe', (req, res, { body }) => sendJson(res, 200, { ok: mirror.keyframe(serialOf(body.serial)) }));
+  router.post('/api/devices/mirror/quality', (req, res, { body }) => sendJson(res, 200, { ok: mirror.setQuality(serialOf(body.serial), body.quality) }));
+  router.post('/api/devices/mirror/stop', (req, res, { body }) => sendJson(res, 200, { ok: mirror.stop(serialOf(body.serial)) }));
 
   router.get('/api/logcat/stream', async (req, res, { url }) => {
     const q = url.searchParams;

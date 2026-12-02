@@ -20,6 +20,7 @@ import * as aiRoutes from './routes/ai.js';
 import * as agentRoutes from './routes/agent.js';
 import * as playRoutes from './routes/play.js';
 import { initDiag, markStopped } from './diag.js';
+import { shutdownAll } from './mirror.js';
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const trustProxy = ['1', 'true'].includes(String(process.env.TRUST_PROXY || '').toLowerCase());
@@ -146,6 +147,7 @@ export function start() {
   });
   const shutdown = (sig) => {
     markStopped(typeof sig === 'string' ? sig : 'signal');
+    shutdownAll();
     watchdog.stop();
     const id = builds.activeId();
     if (id) { try { builds.cancel(id); } catch { /* ignore */ } }
