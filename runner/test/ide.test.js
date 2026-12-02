@@ -904,3 +904,46 @@ test('live display: Super Hemat quality streams 360 px at 0.4 Mbps', async () =>
   assert.equal((await api(`/api/devices/mirror/status?serial=${D}`)).data.quality, 'eco');
   ac.abort();
 });
+
+test('MCP device tools for outside agents: device_info, ui_dump, device_input in pixels; launch message is one line', async () => {
+  const S = ctx.env.FAKE_STATE;
+  const D = '10.147.17.9:5555';
+  await api('/api/devices/connect', { method: 'POST', body: { target: D } });
+  const T = (await api('/api/agent/info')).data.token;
+  const call = async (name, args) => {
+    const r = (await api('/mcp', { method: 'POST', token: T, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })).data.result;
+    return { err: r.isError, data: r.isError ? r.content[0].text : JSON.parse(r.content[0].text) };
+  };
+  const tools = (await api('/mcp', { method: 'POST', token: T, body: { jsonrpc: '2.0', id: 2, method: 'tools/list' } })).data.result.tools;
+  const ann = Object.fromEntries(tools.map((t) => [t.name, t.annotations.readOnlyHint]));
+  assert.equal(ann.device_info, true);
+  assert.equal(ann.ui_dump, true);
+  assert.equal(ann.device_input, false, 'input needs approval/allowlist in Hermes');
+
+  const info = await call('device_info', { serial: D });
+  assert.deepEqual(info.data.screen, { width: 1080, height: 2400, naturalWidth: 1080, naturalHeight: 2400, rotation: 0, density: 440 });
+  assert.equal(info.data.model, 'Pixel 7');
+  assert.deepEqual(info.data.foreground, { package: 'dev.test.views', activity: 'dev.test.views.MainActivity' });
+
+  const ui = await call('ui_dump', { serial: D });
+  assert.equal(ui.data.package, 'dev.test.views');
+  assert.equal(ui.data.count, 2, 'the empty layout and decoration views are dropped');
+  const btn = ui.data.nodes.find((n) => n.class === 'Button');
+  assert.deepEqual([btn.text, btn.id, btn.flags, btn.tap], ['Tap me & see', 'dev.test.views:id/button', ['clickable'], [540, 1180]]);
+
+  fs.rmSync(path.join(S, 'input'), { force: true });
+  assert.ok(!(await call('device_input', { serial: D, type: 'tap', x: btn.tap[0], y: btn.tap[1] })).err);
+  assert.ok(!(await call('device_input', { serial: D, type: 'long_press', x: 10, y: 20, ms: 900 })).err);
+  assert.ok(!(await call('device_input', { serial: D, type: 'swipe', x1: 540, y1: 1800, x2: 540, y2: 600, ms: 250 })).err);
+  assert.ok(!(await call('device_input', { serial: D, type: 'key', key: 'back' })).err);
+  assert.ok(!(await call('device_input', { serial: D, type: 'text', text: 'hi there' })).err);
+  assert.match((await call('device_input', { serial: D, type: 'tap', x: 5000, y: 1 })).data, /pixel between 0 and 1079/);
+  assert.ok((await call('device_input', { serial: D, type: 'text', text: '$(reboot)' })).err);
+  await sleep(300);
+  assert.deepEqual(fs.readFileSync(path.join(S, 'input'), 'utf8').trim().split('\n'),
+    ['input tap 540 1180', 'input swipe 10 20 10 20 900', 'input swipe 540 1800 540 600 250', 'input keyevent 4', "input text 'hi%sthere'"]);
+
+  const launch = await api('/api/devices/action', { method: 'POST', body: { serial: D, action: 'launch', packageName: 'dev.test.views' } });
+  assert.equal(launch.data.message, 'Launched dev.test.views');
+  assert.match(launch.data.output, /Events injected: 1/, 'full output still available');
+});

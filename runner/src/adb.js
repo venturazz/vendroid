@@ -77,9 +77,13 @@ export async function deviceAction(action, serial, pkg) {
   const map = { launch: argsLaunch, stop: argsStop, clear: argsClear };
   if (!map[action]) throw bad('Unknown action');
   const r = await adb(map[action](serial, pkg), { timeoutMs: 30_000 });
-  const message = (r.stdout + r.stderr).trim() || r.error || '';
-  const failed = r.code !== 0 || /Error|Exception|No activities found|Failure/i.test(message);
-  return { ok: !failed, message };
+  const output = (r.stdout + r.stderr).trim() || r.error || '';
+  const failed = r.code !== 0 || /Error|Exception|No activities found|Failure/i.test(output);
+  // monkey (and some ROMs, e.g. MIUI) print pages of debug lines; show one readable sentence.
+  const why = output.split('\n').map((l) => l.trim()).find((l) => /Error|Exception|No activities found|Failure|not found/i.test(l));
+  const done = { launch: `Launched ${pkg}`, stop: `Stopped ${pkg}`, clear: `Cleared the data of ${pkg}` }[action];
+  const message = failed ? (why || output.split('\n').pop() || `${action} failed`).slice(0, 300) : done;
+  return { ok: !failed, message, output: output.slice(-2000) };
 }
 
 export async function installApk(serial, apkPath) {
@@ -182,4 +186,67 @@ export async function logcatDump(serial, { lines = 300, minLevel = 'V', packageN
     out.push(line);
   }
   return out.slice(-n).join('\n');
+}
+
+const XML_ATTR = /([\w-]+)="([^"]*)"/g;
+const unxml = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#10;/g, '\n').replace(/&amp;/g, '&');
+
+/**
+ * Visible UI elements of the current screen (uiautomator dump), compacted for an AI agent: only
+ * nodes with text, a description, an id, or that can be clicked/scrolled/edited, with their
+ * bounds in screen pixels and the centre to tap.
+ */
+export async function uiDump(serial, { max = 250 } = {}) {
+  const r = await adb(['-s', need(serial), 'exec-out', 'uiautomator', 'dump', '/dev/tty'], { timeoutMs: 30_000, maxBytes: 8 * 1024 * 1024 });
+  const xml = r.stdout || '';
+  if (!xml.includes('<hierarchy')) throw new Error((r.stderr || xml || r.error || 'uiautomator dump failed').trim().slice(0, 300));
+  const nodes = [];
+  for (const m of xml.matchAll(/<node\b([^>]*)>?/g)) {
+    const a = {};
+    for (const [, k, v] of m[1].matchAll(XML_ATTR)) a[k] = unxml(v);
+    const b = /\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/.exec(a.bounds || '');
+    if (!b) continue;
+    const [x1, y1, x2, y2] = b.slice(1).map(Number);
+    if (x2 <= x1 || y2 <= y1) continue;
+    const flags = ['clickable', 'long-clickable', 'scrollable', 'checkable', 'checked', 'focused', 'selected']
+      .filter((f) => a[f] === 'true').concat(a.enabled === 'false' ? ['disabled'] : []);
+    const editable = /EditText/.test(a.class || '');
+    if (!a.text && !a['content-desc'] && !a['resource-id'] && !flags.length && !editable) continue;
+    nodes.push({
+      ...(a.text ? { text: a.text.slice(0, 200) } : {}),
+      ...(a['content-desc'] ? { desc: a['content-desc'].slice(0, 200) } : {}),
+      ...(a['resource-id'] ? { id: a['resource-id'] } : {}),
+      class: (a.class || '').split('.').pop(),
+      ...(editable ? { editable: true } : {}),
+      ...(flags.length ? { flags } : {}),
+      bounds: [x1, y1, x2, y2],
+      tap: [Math.round((x1 + x2) / 2), Math.round((y1 + y2) / 2)],
+    });
+    if (nodes.length >= max) break;
+  }
+  const pkg = /package="([^"]+)"/.exec(xml)?.[1] || null;
+  return { package: pkg, count: nodes.length, truncated: nodes.length >= max, nodes };
+}
+
+/** Model, Android version, screen size/density/rotation and the app in the foreground. */
+export async function deviceInfo(serial) {
+  const s = need(serial);
+  const sh = (cmd) => adb(['-s', s, 'shell', cmd], { timeoutMs: 10_000 }).then((r) => r.stdout.trim());
+  const [model, release, sdk, size, density, rot, top] = await Promise.all([
+    sh('getprop ro.product.model'), sh('getprop ro.build.version.release'), sh('getprop ro.build.version.sdk'),
+    sh('wm size'), sh('wm density'),
+    sh("dumpsys input | grep -m1 -E 'SurfaceOrientation|orientation='"),
+    sh("dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity'"),
+  ]);
+  const m = /Override size:\s*(\d+)x(\d+)/.exec(size) || /Physical size:\s*(\d+)x(\d+)/.exec(size);
+  const r = /SurfaceOrientation:\s*(\d)/.exec(rot) || /orientation=(?:ROTATION_)?(\d+)/.exec(rot);
+  const rotation = r ? (Number(r[1]) >= 90 ? Math.round(Number(r[1]) / 90) % 4 : Number(r[1]) % 4) : 0;
+  const w = m ? Number(m[1]) : null;
+  const h = m ? Number(m[2]) : null;
+  const act = /([a-zA-Z][\w.]*)\/([\w.$]+)/.exec(top);
+  return {
+    serial: s, model: model || null, android: release || null, sdk: Number(sdk) || null,
+    screen: w && h ? { width: rotation % 2 ? h : w, height: rotation % 2 ? w : h, naturalWidth: w, naturalHeight: h, rotation, density: Number(/(\d+)\s*$/.exec(density)?.[1]) || null } : null,
+    foreground: act ? { package: act[1], activity: act[2].startsWith('.') ? act[1] + act[2] : act[2] } : null,
+  };
 }

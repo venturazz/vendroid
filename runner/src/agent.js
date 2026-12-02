@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import { config } from './config.js';
 import * as adbm from './adb.js';
+import * as mirror from './mirror.js';
 import * as ai from './ai.js';
 import * as files from './files.js';
 import * as git from './git.js';
@@ -392,8 +393,41 @@ export function createAgentTools({ projects, builds, watchdog }) {
       },
     },
     {
+      name: 'device_info',
+      description: 'Phone model, Android version, screen size in pixels (current orientation), rotation, density and the app/activity in the foreground. Call it before device_input to know the coordinate space.',
+      inputSchema: obj({ serial: S.serial }),
+      run: async ({ serial }) => adbm.deviceInfo(await device(serial)),
+    },
+    {
+      name: 'ui_dump',
+      description: 'The elements on the phone screen right now (uiautomator): text, content description, resource id, class, flags (clickable, scrollable, checked…), bounds [x1,y1,x2,y2] in screen pixels and "tap" = the centre to pass to device_input. Use it with screenshot to analyse a screen or find what to tap. Some screens (video, games, secure views) expose no elements.',
+      inputSchema: obj({ serial: S.serial, max: { type: 'integer', minimum: 10, maximum: 1000, default: 250 } }),
+      run: async ({ serial, max }) => adbm.uiDump(await device(serial), { max }),
+    },
+    {
+      name: 'device_input',
+      description: 'Control the phone: tap / long_press at x,y, swipe x1,y1 -> x2,y2 in ms (scroll = swipe), key (back, home, recents, power, volup, voldown, menu, enter, del, tab, wake), or text (types into the focused field; letters, digits, spaces and . , @ : / + - = ? ! # _ only). Coordinates are screen pixels in the current orientation (see device_info / ui_dump). Take a screenshot afterwards to see the result. On Xiaomi phones "USB debugging (Security settings)" must be on.',
+      inputSchema: obj({
+        serial: S.serial,
+        type: { type: 'string', enum: ['tap', 'long_press', 'swipe', 'key', 'text'] },
+        x: { type: 'number' }, y: { type: 'number' },
+        x1: { type: 'number' }, y1: { type: 'number' }, x2: { type: 'number' }, y2: { type: 'number' },
+        ms: { type: 'integer', minimum: 1, maximum: 5000 },
+        key: { type: 'string', enum: mirror.KEY_NAMES() },
+        text: { type: 'string', maxLength: 200 },
+      }, ['type']),
+      sideEffect: true,
+      run: async ({ serial, ...body }) => {
+        const s = await device(serial);
+        const r = await mirror.inputPx(s, body);
+        await new Promise((ok) => setTimeout(ok, 150));
+        const st = mirror.status(s);
+        return { ...r, ...(st.inputError ? { warning: st.inputError } : {}) };
+      },
+    },
+    {
       name: 'screenshot',
-      description: 'PNG screenshot of the phone screen.',
+      description: 'PNG screenshot of the phone screen (full resolution). Pair it with ui_dump to know where things are.',
       inputSchema: obj({ serial: S.serial }),
       image: true,
       run: async ({ serial }) => adbm.screenshot(await device(serial)),

@@ -245,8 +245,8 @@ const num01 = (v, name) => {
 };
 
 /** body: {type:'tap',x,y} | {type:'swipe',x1,y1,x2,y2,ms} | {type:'key',key} | {type:'text',text}. x/y are 0..1 of the screen. */
-export async function input(serial, body) {
-  if (!enabled()) throw new HttpError(404, 'Live display is disabled');
+export async function input(serial, body, { agent = false } = {}) {
+  if (!enabled() && !agent) throw new HttpError(404, 'Live display is disabled');
   if (!isSerial(serial)) throw bad('Invalid device serial');
   let s = sessions.get(serial);
   if (!s) { // screenshot mode: control without a video stream
@@ -281,6 +281,31 @@ export async function input(serial, body) {
   sh.stdin.write(`${cmd}\n`);
   return { ok: true };
 }
+
+/** Same as input() but with screen pixels (current orientation), as an agent reads them from ui_dump. */
+export async function inputPx(serial, body) {
+  if (!isSerial(serial)) throw bad('Invalid device serial');
+  let s = sessions.get(serial);
+  if (!s) { s = newSession(serial); s.display = await displayInfo(serial); }
+  else if (!s.res) { const r = await orientation(serial); if (r !== null) s.display.rotation = r; }
+  const rot = s.display.rotation % 2;
+  const W = rot ? s.display.h : s.display.w;
+  const H = rot ? s.display.w : s.display.h;
+  const fx = (v, max, name) => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0 || n >= max) throw bad(`${name} must be a pixel between 0 and ${max - 1} (screen is ${W}x${H})`);
+    return n / max;
+  };
+  const b = { type: body.type };
+  if (body.type === 'tap' || body.type === 'long_press') { b.x = fx(body.x, W, 'x'); b.y = fx(body.y, H, 'y'); }
+  if (body.type === 'long_press') Object.assign(b, { type: 'swipe', x1: b.x, y1: b.y, x2: b.x, y2: b.y, ms: Math.round(Number(body.ms) || 800) });
+  if (body.type === 'swipe') Object.assign(b, { x1: fx(body.x1, W, 'x1'), y1: fx(body.y1, H, 'y1'), x2: fx(body.x2, W, 'x2'), y2: fx(body.y2, H, 'y2'), ms: Math.round(Number(body.ms) || 300) });
+  if (body.type === 'key') b.key = body.key;
+  if (body.type === 'text') b.text = body.text;
+  await input(serial, b, { agent: true });
+  return { ok: true, screen: { width: W, height: H } };
+}
+export const KEY_NAMES = () => Object.keys(KEYS);
 
 export function stop(serial) {
   const s = sessions.get(serial);

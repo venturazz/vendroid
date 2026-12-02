@@ -18,6 +18,11 @@ case "$1" in
   version) echo "Android Debug Bridge version 1.0.41"; exit 0 ;;
   install) echo "Performing Streamed Install"; echo "Success"; echo "$SERIAL $*" >> "$S/installs"; exit 0 ;;
   exec-out)
+    if [ "$2" = "uiautomator" ]; then
+      printf '%s' '<?xml version="1.0" encoding="UTF-8"?><hierarchy rotation="0"><node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="dev.test.views" content-desc="" clickable="false" enabled="true" bounds="[0,0][1080,2400]"><node index="0" text="Tapped 0 times" resource-id="dev.test.views:id/counter" class="android.widget.TextView" package="dev.test.views" content-desc="" clickable="false" enabled="true" bounds="[100,200][980,320]" /><node index="1" text="Tap me &amp; see" resource-id="dev.test.views:id/button" class="android.widget.Button" package="dev.test.views" content-desc="" clickable="true" enabled="true" bounds="[340,1100][740,1260]" /><node index="2" text="" resource-id="" class="android.view.View" package="dev.test.views" content-desc="" clickable="false" enabled="true" bounds="[0,0][10,10]" /></node></hierarchy>'
+      echo "UI hierchary dumped to: /dev/tty"
+      exit 0
+    fi
     if [ "$2" = "screenrecord" ]; then
       echo "$*" >> "$S/screenrecord"
       case "$*" in *"--size 720x"*) [ -f "$S/encoder_fail_720" ] && { echo "Encoder failed (err=-38)"; exit 1; } ;; esac
@@ -45,7 +50,12 @@ case "$1" in
       exit 0
     fi
     case "$1" in
-      wm) echo "Physical size: 1080x2400" ;;
+      wm|"wm size") echo "Physical size: 1080x2400" ;;
+      "wm density") echo "Physical density: 440" ;;
+      "getprop ro.product.model") echo "Pixel 7" ;;
+      "getprop ro.build.version.release") echo "16" ;;
+      "getprop ro.build.version.sdk") echo "36" ;;
+      "dumpsys activity"*) echo "  mResumedActivity: ActivityRecord{1 u0 dev.test.views/.MainActivity t5}" ;;
       dumpsys*) echo "    SurfaceOrientation: $(cat "$S/rotation" 2>/dev/null || echo 0)" ;;
       monkey) echo "Events injected: 1" ;;
       am) exit 0 ;;
