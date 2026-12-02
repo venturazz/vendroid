@@ -421,3 +421,8 @@ body.phone .mr-tools button{width:40px;height:38px;font-size:18px}
 .fold>summary{white-space:normal;overflow:visible}
 .fold.reasoning .fold-body{overflow-x:hidden;overflow-wrap:anywhere}
 .ai-ctx .ctxchip{max-width:100%}
+
+/* example prompts: full-width cards, text wraps under itself, the bulb stays in its own column */
+.ai-empty button.example{white-space:normal;display:flex;gap:8px;align-items:flex-start;width:100%;padding:7px 10px;line-height:1.4;border:1px solid var(--bd);border-radius:8px;background:var(--bg)}
+.ai-empty button.example:hover{border-color:var(--acc);background:var(--bg3)}
+.ai-empty button.example .ic{flex:none}

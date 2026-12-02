@@ -151,7 +151,8 @@ function renderEmpty() {
       'Add a bottom navigation bar with Home, Search and Profile fragments'];
   $('aiMessages').append(el('div', { class: 'ai-empty' },
     el('p', { text: `Describe what to build in ${app.project.name}. The assistant sees the project structure, the open file and any files you add, and proposes edits you can review and apply.` }),
-    ...examples.map((t) => el('button', { class: 'ghost', text: `💡 ${t}`, onclick: () => { $('aiInput').value = t; $('aiInput').focus(); } }))));
+    ...examples.map((t) => el('button', { class: 'ghost example', title: 'Put this into the message box', onclick: () => { $('aiInput').value = t; $('aiInput').focus(); } },
+      el('span', { class: 'ic', text: '💡' }), el('span', { text: t })))));
 }
 
 // ---- message rendering: text + fenced code; edit blocks become chips (the diff card shows them)
