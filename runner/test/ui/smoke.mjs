@@ -184,7 +184,7 @@ try {
   const exOver = await page.$$eval('.ai-empty button', (bs) => bs.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > document.querySelector('#aiMessages').getBoundingClientRect().right + 1).length);
   if (exOver) problems.push(`${exOver} example prompt(s) overflow the AI panel at 280px`);
   await shot('ai-examples-narrow');
-  await page.evaluate(() => document.documentElement.style.setProperty('--right-w', '400px'));
+  await page.evaluate(() => document.documentElement.style.removeProperty('--right-w'));
   await page.waitForSelector('#aiCtx .ctxchip:has-text("MainActivity.kt")');
   await page.fill('#aiInput', 'Make the counter text friendlier');
   await page.keyboard.press('Enter');
@@ -201,7 +201,7 @@ try {
     if (over.sw > over.cw + 1 || over.wide.length) problems.push(`AI panel at ${w}px scrolls sideways: ${JSON.stringify(over)}`);
   }
   await shot('ai-narrow-wrap');
-  await page.evaluate(() => document.documentElement.style.setProperty('--right-w', '400px'));
+  await page.evaluate(() => document.documentElement.style.removeProperty('--right-w'));
   await shot('ai-proposal');
 
   step('right panel: Review opens the diff in the editor; widths Normal / Wide / Focus');

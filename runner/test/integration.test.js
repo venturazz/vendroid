@@ -115,7 +115,7 @@ test.after(() => {
   ctx?.proc.kill('SIGTERM');
   ctx?.ai.nr.close();
   ctx?.ai.hm.close();
-  if (ctx) fs.rmSync(ctx.tmp, { recursive: true, force: true });
+  if (ctx) fs.rmSync(ctx.tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 async function api(p, { method = 'GET', body, headers = {}, raw = false } = {}) {

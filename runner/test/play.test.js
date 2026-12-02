@@ -39,7 +39,7 @@ test('ELF alignment and 16 KB report', () => {
   const r = pageSizeReport(path.join(tmp, 'bad.aab'));
   assert.equal(r.bad.length, 1);
   assert.match(r.bad[0].issue, /aligned to 4096/);
-  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 let ctx;
@@ -62,7 +62,7 @@ test.before(async () => {
   const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'play-test-pass' }) });
   ctx = { tmp, env, base, proc, cookie: login.headers.get('set-cookie').split(';')[0] };
 });
-test.after(() => { ctx?.proc.kill('SIGTERM'); if (ctx) fs.rmSync(ctx.tmp, { recursive: true, force: true }); });
+test.after(() => { ctx?.proc.kill('SIGTERM'); if (ctx) fs.rmSync(ctx.tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
 
 async function api(p, { method = 'GET', body, raw } = {}) {
   const r = await fetch(ctx.base + p, { method, headers: { Cookie: ctx.cookie, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined });
