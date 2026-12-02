@@ -33,6 +33,11 @@ const EDIT = [
   '=======',
   '        Text(text = "You tapped $count times")',
   '>>>>>>> REPLACE',
+  '',
+  'Long content must wrap: https://developer.android.com/reference/androidx/compose/ui/platform/' + 'VeryLongSegment'.repeat(12),
+  '```kotlin',
+  `val config = mapOf(${Array.from({ length: 14 }, (_, i) => `"key${i}" to "value${i}"`).join(', ')})`,
+  '```',
 ].join('\n');
 const nr = http.createServer((req, res) => {
   req.resume();
@@ -179,6 +184,18 @@ try {
   await page.keyboard.press('Enter');
   await page.waitForSelector('.proposal .pfh:has-text("MainActivity.kt")', { timeout: 15000 });
   await page.waitForSelector('#aiMeter:not([hidden])');
+  for (const w of [280, 420]) {
+    await page.evaluate((px) => document.documentElement.style.setProperty('--ai-w', `${px}px`), w);
+    await page.waitForTimeout(100);
+    const over = await page.evaluate(() => {
+      const box = document.querySelector('#aiMessages');
+      const wide = [...box.querySelectorAll('*')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible').map((e) => e.className || e.tagName);
+      return { sw: box.scrollWidth, cw: box.clientWidth, wide: wide.slice(0, 5) };
+    });
+    if (over.sw > over.cw + 1 || over.wide.length) problems.push(`AI panel at ${w}px scrolls sideways: ${JSON.stringify(over)}`);
+  }
+  await shot('ai-narrow-wrap');
+  await page.evaluate(() => document.documentElement.style.setProperty('--ai-w', '400px'));
   await shot('ai-proposal');
   await page.click('.proposal button:has-text("Apply all")');
   await page.waitForSelector('.proposal button:has-text("Undo"):not([hidden])');

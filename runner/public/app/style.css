@@ -405,3 +405,19 @@ body.phone.m-device .center{display:none}
 body.phone #devResizer{display:none}
 body.phone .mr-tools{width:46px}
 body.phone .mr-tools button{width:40px;height:38px;font-size:18px}
+
+/* ---- AI panel: everything wraps to the panel width, no sideways scrolling at any panel size */
+.ai-messages{overflow-x:hidden}
+.ai-messages>*,.msg,.msg>*,.proposal,.pf,.fold,.fold-body,.approval{min-width:0;max-width:100%}
+.msg .body,.msg .ctxlist,.approval,.proposal .errs,.ai-empty button,.toolrow .lbl,.fold>summary,.ctxchip,.aipanel .err{overflow-wrap:anywhere;word-break:break-word}
+.msg .body pre{white-space:pre-wrap;overflow-x:hidden;overflow-wrap:anywhere;tab-size:2}
+.msg .editref{max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.aipanel .diffview{white-space:pre-wrap;overflow-x:hidden;overflow-wrap:anywhere}
+.aipanel .diffview div{padding-left:22px;text-indent:-10px}
+.pf .pfh{flex-wrap:wrap;min-width:0}
+.pf .pfh .grow{min-width:0;overflow-wrap:anywhere}
+.toolrow{align-items:flex-start}
+.toolrow .lbl{white-space:normal;overflow:visible}
+.fold>summary{white-space:normal;overflow:visible}
+.fold.reasoning .fold-body{overflow-x:hidden;overflow-wrap:anywhere}
+.ai-ctx .ctxchip{max-width:100%}
