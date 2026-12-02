@@ -181,7 +181,7 @@ try {
   await page.waitForSelector('#aipanel:not([hidden])');
   await page.evaluate(() => document.documentElement.style.setProperty('--ai-w', '280px'));
   await page.waitForTimeout(100);
-  const exOver = await page.$eval('.ai-empty button', (bs) => bs.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > document.querySelector('#aiMessages').getBoundingClientRect().right + 1).length);
+  const exOver = await page.$$eval('.ai-empty button', (bs) => bs.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > document.querySelector('#aiMessages').getBoundingClientRect().right + 1).length);
   if (exOver) problems.push(`${exOver} example prompt(s) overflow the AI panel at 280px`);
   await shot('ai-examples-narrow');
   await page.evaluate(() => document.documentElement.style.setProperty('--ai-w', '400px'));
