@@ -303,6 +303,9 @@ try {
   await page.waitForTimeout(500);
   const st = await page.evaluate(async () => (await (await fetch(`/api/devices/mirror/status?serial=${encodeURIComponent(document.querySelector('#mrSerial').value)}`)).json()));
   if (st.active) problems.push('live stream kept running after closing the panel');
+  await page.click('#devBadge');
+  await page.waitForSelector('#devpanel:not([hidden])', { timeout: 5000 }).catch(() => problems.push('the 📱 badge did not open Running Devices'));
+  await page.click('#mrClose');
 
   step('publish: Play checklist, upload key, signed AAB');
   fs.writeFileSync(path.join(projDir(), 'FAKE_AAB'), aab(16384));

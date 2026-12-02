@@ -30,6 +30,8 @@ export function toggleDevPanel(show = panel().hidden, { reveal = true } = {}) {
   setTimeout(sync);
 }
 $('btnDevToggle').addEventListener('click', () => toggleDevPanel());
+// The 📱 badge in the top bar opens the panel too (it is where people look for the phone).
+$('devBadge').addEventListener('click', () => { if (app.project) toggleDevPanel(true); else toast('Open a project to see the phone screen'); });
 $('mrClose').addEventListener('click', () => toggleDevPanel(false));
 
 on('devices', (devs) => {
