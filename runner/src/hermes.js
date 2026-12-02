@@ -37,6 +37,11 @@ async function readAll(res) {
   return s;
 }
 
+/** OpenAI-style content parts when images are attached (Hermes and vision models accept data: URLs). */
+export const withImages = (text, images) => (images?.length
+  ? [{ type: 'text', text }, ...images.map((url) => ({ type: 'image_url', image_url: { url } }))]
+  : text);
+
 export const clearSession = (projectId) => fs.rmSync(sessionFile(projectId), { force: true });
 
 function header(p, opts) {
@@ -66,7 +71,7 @@ export async function chat(p, opts, prov, onEvent, signal) {
   let res;
   try {
     res = await streamPost(`${prov.baseUrl}/chat/completions`, headers,
-      JSON.stringify({ model: prov.model || 'hermes-agent', stream: true, messages: [{ role: 'user', content }] }), signal);
+      JSON.stringify({ model: prov.model || 'hermes-agent', stream: true, messages: [{ role: 'user', content: withImages(content, opts.images) }] }), signal);
   } catch (e) {
     if (signal?.aborted) throw e;
     throw new HttpError(502, `Hermes API unreachable at ${prov.baseUrl}: ${e.code || e.message}`);
@@ -135,7 +140,7 @@ export async function chat(p, opts, prov, onEvent, signal) {
   }
   const now = new Date().toISOString();
   const history = loadHistory(p.id);
-  history.push({ role: 'user', content: opts.message, at: now, context: [opts.activeFile, ...(opts.contextFiles || [])].filter(Boolean) });
+  history.push({ role: 'user', content: opts.message, at: now, context: [opts.activeFile, ...(opts.contextFiles || [])].filter(Boolean), ...(opts.images?.length ? { images: opts.images.length } : {}) });
   history.push({ role: 'assistant', content: text, at: now, engine: prov.name, tools });
   saveHistory(p.id, history);
   // Hermes reports the session's cumulative tokens (all model calls of the chat), not the current

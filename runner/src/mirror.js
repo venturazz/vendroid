@@ -16,11 +16,12 @@ import { bus } from './events.js';
 import { HttpError, bad, isSerial } from './validate.js';
 
 export const QUALITIES = {
+  eco: { label: 'Super Hemat', width: 360, bitrate: 400_000 },
   low: { label: 'Hemat', width: 540, bitrate: 1_000_000 },
   normal: { label: 'Normal', width: 720, bitrate: 1_500_000 },
   high: { label: 'Tinggi', width: 720, bitrate: 3_000_000 },
 };
-const ORDER = ['high', 'normal', 'low'];
+const ORDER = ['high', 'normal', 'low', 'eco'];
 const KEYS = { back: 4, home: 3, recents: 187, power: 26, volup: 24, voldown: 25, menu: 82, enter: 66, del: 67, tab: 61, wake: 224 };
 const TEXT_OK = /^[A-Za-z0-9 .,@:/+\-=?!#_]{1,200}$/;
 const TIME_LIMIT = 180; // screenrecord's maximum; the encoder is restarted seamlessly

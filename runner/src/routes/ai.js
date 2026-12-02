@@ -8,6 +8,16 @@ import { openSse } from '../sse.js';
 import { HttpError, bad, isBuildId } from '../validate.js';
 import { str, serialOf, pkgOf } from './util.js';
 
+/** Screenshots attached to a chat message: up to 3 data: URLs (PNG/JPEG/WebP), 2.5 MB each. */
+function imagesOf(v) {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > 3) throw bad('images: up to 3 data URLs');
+  for (const u of v) {
+    if (typeof u !== 'string' || u.length > 2_500_000 || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(u)) throw bad('images must be PNG/JPEG/WebP data: URLs under 2.5 MB');
+  }
+  return v;
+}
+
 export function register(router, { builds, projects }) {
   const wrapAi = async (fn) => {
     try { return await fn(); } catch (e) { throw e.status ? new HttpError(e.status, e.message) : e; }
@@ -63,6 +73,7 @@ export function register(router, { builds, projects }) {
       contextFiles: Array.isArray(body.contextFiles) ? body.contextFiles.filter((f) => typeof f === 'string').slice(0, 30) : [],
       selection: typeof body.selection === 'string' ? body.selection : undefined,
       buildLog: body.buildId && isBuildId(body.buildId) ? builds.tail(body.buildId, 600) : undefined,
+      images: imagesOf(body.images),
     };
     if (typeof opts.message !== 'string' || !opts.message.trim()) throw bad('message is required');
     const prov = providers.resolve(typeof body.providerId === 'string' ? body.providerId : undefined);

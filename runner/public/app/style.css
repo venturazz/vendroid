@@ -83,7 +83,6 @@ a.btn:hover{background:#2b3340}
 .pane-head{display:flex;align-items:center;gap:2px;padding:6px 8px 6px 12px;font-size:11px;letter-spacing:.06em;color:var(--mut);font-weight:600}
 .center{flex:1;min-width:0;display:flex;flex-direction:column}
 .editor-area{flex:1;min-height:80px;display:flex;flex-direction:column;position:relative;background:var(--bg)}
-.aipanel{width:var(--ai-w);min-width:280px;max-width:70vw;background:var(--bg1);display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--bd)}
 .aipanel[hidden]{display:none}
 .resizer{background:var(--bd);flex:none;z-index:5}
 .resizer.v{width:3px;cursor:col-resize}.resizer.h{height:3px;cursor:row-resize}
@@ -229,7 +228,6 @@ dialog.quick li.sel{background:#1f3a5f}
 @media (max-width:900px){
   .sidebar{position:absolute;left:44px;top:0;bottom:0;z-index:10;box-shadow:4px 0 20px #0008}
   .ide{position:relative}
-  .aipanel{position:absolute;right:0;top:0;bottom:0;z-index:10;width:min(100vw,420px)}
   .resizer.v{display:none}
   .runbar{border-left:0;padding-left:0}
 }
@@ -268,7 +266,7 @@ dialog.quick li.sel{background:#1f3a5f}
 .binview img{display:block;max-width:100%;image-rendering:auto}
 .tree.dropping{outline:2px dashed var(--acc);outline-offset:-4px}
 
-.ai-engine select{flex:1;min-width:0}.ai-engine input{width:42%}
+.ai-engine{display:flex;gap:4px;flex:1;min-width:0}.ai-engine select{flex:1;min-width:0;font-size:12px;padding:2px 6px}.ai-engine input{width:38%;min-width:60px;font-size:12px;padding:2px 6px}
 .toolrow{font-size:12px;font-family:var(--mono);color:var(--mut);display:flex;gap:6px;align-items:center}
 .toolrow.done{opacity:.6}.toolrow .st{width:14px;text-align:center}
 .approval{border:1px solid var(--warn);border-radius:8px;padding:8px;background:#2a2110;display:flex;flex-direction:column;gap:6px;font-size:12px}
@@ -343,8 +341,6 @@ body.phone.m-code .bottom{display:none}
 body.phone.m-build .editor-area{display:none}
 body.phone.m-build .bottom{flex:1;height:auto!important;min-height:0}
 body.phone #bottomToggle{display:none}
-body.phone .aipanel{display:none;position:static;width:100%;max-width:none;border-left:0}
-body.phone.m-ai .aipanel{display:flex;flex:1;min-height:0}
 body.phone #sbPkg,body.phone #sbBranch,body.phone #sbCursor,body.phone #sbLang,body.phone #sbChanges,body.phone #sbQueue{display:none}
 body.phone .statusbar{justify-content:flex-end}
 body.phone .node{padding:7px 10px;font-size:14px}
@@ -380,7 +376,6 @@ body.phone .shortcuts{display:none}
 .netrow:last-child{border-bottom:0}
 
 /* ---- Running Devices (live display), docked right like Android Studio */
-.devpanel{width:var(--dev-w,340px);min-width:240px;max-width:60vw;background:var(--bg1);display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--bd)}
 .devpanel[hidden]{display:none}
 #btnDevToggle.on,#btnAiToggle.on{opacity:1}
 .mr-bar{display:flex;gap:6px;align-items:center;padding:0 8px 6px;flex:none}
@@ -397,12 +392,8 @@ body.phone .shortcuts{display:none}
 .mr-tools hr{width:22px;margin:3px 0}
 .mr-foot{padding:3px 8px;border-top:1px solid var(--bd);min-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
 @media (max-width:900px){
-  body:not(.phone) .devpanel{position:absolute;right:0;top:0;bottom:0;z-index:11;width:min(100vw,360px);box-shadow:-4px 0 20px #0008}
 }
-body.phone .devpanel{display:none;position:static;width:100%;max-width:none;border-left:0}
-body.phone.m-device .devpanel{display:flex;flex:1;min-height:0}
 body.phone.m-device .center{display:none}
-body.phone #devResizer{display:none}
 body.phone .mr-tools{width:46px}
 body.phone .mr-tools button{width:40px;height:38px;font-size:18px}
 
@@ -426,3 +417,44 @@ body.phone .mr-tools button{width:40px;height:38px;font-size:18px}
 .ai-empty button.example{white-space:normal;display:flex;gap:8px;align-items:flex-start;width:100%;padding:7px 10px;line-height:1.4;border:1px solid var(--bd);border-radius:8px;background:var(--bg)}
 .ai-empty button.example:hover{border-color:var(--acc);background:var(--bg3)}
 .ai-empty button.example .ic{flex:none}
+
+/* ---- right tool window: tabs ✨ AI | 📱 Device, widths Normal / Wide / Focus */
+.rightpanel{width:var(--right-w,max(420px,35vw));min-width:320px;max-width:80vw;background:var(--bg1);display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--bd)}
+.rightpanel[hidden]{display:none}
+.rightpanel.wide{width:55vw;max-width:none}
+.rightpanel>.aipanel,.rightpanel>.devpanel{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--bg1)}
+.rightpanel>section[hidden]{display:none}
+.rp-head{display:flex;align-items:center;gap:4px;padding:3px 6px;border-bottom:1px solid var(--bd);flex:none}
+.rp-tabs{display:flex;gap:2px}
+.rp-tabs button{background:transparent;border:0;border-radius:5px;padding:4px 10px;color:var(--mut);font-size:12px}
+.rp-tabs button.active{color:var(--fg);background:var(--bg3);box-shadow:inset 0 -2px 0 var(--acc)}
+.rp-modes{display:flex;border:1px solid var(--bd);border-radius:6px;overflow:hidden}
+.rp-modes button{border:0;border-radius:0;background:transparent;padding:2px 8px;color:var(--mut);font-size:13px}
+.rp-modes button.active{background:var(--bg3);color:var(--fg)}
+.ai-head{gap:6px;padding:6px 8px;letter-spacing:0}
+body.rp-focus .center,body.rp-focus .sidebar,body.rp-focus .resizer[data-resize=sidebar],body.rp-focus #rpResizer{display:none!important}
+body.rp-focus .rightpanel{flex:1;width:auto;max-width:none;border-left:0}
+body.rp-focus .ai-messages,body.rp-focus .ai-compose{padding-left:max(12px,calc((100% - 920px) / 2));padding-right:max(12px,calc((100% - 920px) / 2))}
+body.rp-wide .sidebar,body.rp-wide .resizer[data-resize=sidebar]{display:none!important}
+.ai-compose textarea{resize:none;overflow-y:auto}
+.ctxmore{font-size:11px;padding:1px 8px;border-radius:999px}
+@media (max-width:900px){
+  body:not(.phone) .rightpanel{position:absolute;right:0;top:0;bottom:0;z-index:11;width:min(100vw,460px);box-shadow:-4px 0 20px #0008}
+  body:not(.phone) .rp-modes [data-rmode=wide]{display:none}
+}
+body.phone .rightpanel{display:none;position:static;width:100%;max-width:none;border-left:0}
+body.phone.m-ai .rightpanel,body.phone.m-device .rightpanel{display:flex;flex:1;min-height:0}
+body.phone .rp-head{display:none}
+body.phone #rpResizer{display:none!important}
+
+/* ---- screenshots: thumbnail strip + preview window */
+.mr-shots{display:flex;gap:6px;padding:6px 8px;border-top:1px solid var(--bd);overflow-x:auto;flex:none}
+.mr-shots img{height:64px;border-radius:5px;border:1px solid var(--bd);cursor:pointer;flex:none;background:#000}
+.mr-shots img:hover{border-color:var(--acc)}
+dialog.shotdlg{max-width:min(96vw,1100px);width:auto;padding:10px 12px}
+.shot-head{flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.shot-body{max-height:78vh;overflow:auto;display:flex;justify-content:center;background:#010409;border-radius:6px}
+.shot-body img{max-width:100%;max-height:78vh;object-fit:contain;cursor:zoom-in}
+.shot-body.zoom img{max-width:none;max-height:none;cursor:zoom-out}
+.ctxchip.img img{height:18px;border-radius:3px;margin-right:2px}
+.msg .imgs{display:flex;gap:4px;flex-wrap:wrap}.msg .imgs img{height:72px;border-radius:5px;border:1px solid var(--bd)}

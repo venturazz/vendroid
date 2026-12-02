@@ -179,19 +179,19 @@ try {
   await page.keyboard.press('Enter');
   await page.keyboard.press('Control+i');
   await page.waitForSelector('#aipanel:not([hidden])');
-  await page.evaluate(() => document.documentElement.style.setProperty('--ai-w', '280px'));
+  await page.evaluate(() => document.documentElement.style.setProperty('--right-w', '280px'));
   await page.waitForTimeout(100);
   const exOver = await page.$$eval('.ai-empty button', (bs) => bs.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > document.querySelector('#aiMessages').getBoundingClientRect().right + 1).length);
   if (exOver) problems.push(`${exOver} example prompt(s) overflow the AI panel at 280px`);
   await shot('ai-examples-narrow');
-  await page.evaluate(() => document.documentElement.style.setProperty('--ai-w', '400px'));
+  await page.evaluate(() => document.documentElement.style.setProperty('--right-w', '400px'));
   await page.waitForSelector('#aiCtx .ctxchip:has-text("MainActivity.kt")');
   await page.fill('#aiInput', 'Make the counter text friendlier');
   await page.keyboard.press('Enter');
   await page.waitForSelector('.proposal .pfh:has-text("MainActivity.kt")', { timeout: 15000 });
   await page.waitForSelector('#aiMeter:not([hidden])');
   for (const w of [280, 420]) {
-    await page.evaluate((px) => document.documentElement.style.setProperty('--ai-w', `${px}px`), w);
+    await page.evaluate((px) => document.documentElement.style.setProperty('--right-w', `${px}px`), w);
     await page.waitForTimeout(100);
     const over = await page.evaluate(() => {
       const box = document.querySelector('#aiMessages');
@@ -201,8 +201,33 @@ try {
     if (over.sw > over.cw + 1 || over.wide.length) problems.push(`AI panel at ${w}px scrolls sideways: ${JSON.stringify(over)}`);
   }
   await shot('ai-narrow-wrap');
-  await page.evaluate(() => document.documentElement.style.setProperty('--ai-w', '400px'));
+  await page.evaluate(() => document.documentElement.style.setProperty('--right-w', '400px'));
   await shot('ai-proposal');
+
+  step('right panel: Review opens the diff in the editor; widths Normal / Wide / Focus');
+  await page.click('.proposal button:has-text("Review")');
+  await page.waitForSelector('.tab.active:has-text("Δ AI changes")');
+  await page.waitForSelector('.ed:not([hidden]) .diffview .d-add');
+  const ideW = await page.$eval('#ide', (e) => e.getBoundingClientRect().width);
+  const rpW = () => page.$eval('#rightpanel', (e) => e.getBoundingClientRect().width);
+  const normalW = await rpW();
+  if (normalW < 420) problems.push(`Normal AI panel only ${normalW}px wide`);
+  await page.click('#rightpanel [data-rmode=wide]');
+  const wideW = await rpW();
+  const sbW = await page.$eval('#sidebar', (e) => e.getBoundingClientRect().width);
+  if (wideW < normalW + 50 || sbW > 0) problems.push(`Wide mode: panel ${wideW}px (normal ${normalW}px), sidebar ${sbW}px`);
+  await page.click('#rightpanel [data-rmode=focus]');
+  const focusW = await rpW();
+  if (focusW < ideW - 60) problems.push(`Focus mode: panel ${focusW}px of ${ideW}px`);
+  if (await page.$eval('.center', (e) => e.getBoundingClientRect().width) > 0) problems.push('Focus mode: editor still visible');
+  await shot('ai-focus');
+  await page.keyboard.press('Control+Shift+I');
+  await page.waitForFunction(() => !document.body.classList.contains('rp-focus'));
+  await page.click('#rightpanel [data-rmode=normal]');
+  await page.keyboard.press('Control+p');
+  await page.fill('#quickInput', 'MainActivity');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.tab.active:has-text("MainActivity.kt"):not(:has-text("Δ"))');
   await page.click('.proposal button:has-text("Apply all")');
   await page.waitForSelector('.proposal button:has-text("Undo"):not([hidden])');
   if (!fs.readFileSync(path.join(projDir(), 'app/src/main/java/dev/ui/test/MainActivity.kt'), 'utf8').includes('You tapped')) problems.push('apply did not reach disk');
@@ -294,11 +319,12 @@ try {
   const lag = await page.evaluate(() => new Promise((r) => { const t = performance.now(); setTimeout(() => r(performance.now() - t), 0); }));
   if (lag > 500) problems.push(`page busy for ${Math.round(lag)} ms after switching`);
 
-  step('device screenshot');
+  step('device tab: actions + Open Running Devices');
   await page.click('.bottom-tabs [data-btab=device]');
-  await page.click('#scCapture');
-  await page.waitForSelector('#scSave:not([hidden])');
+  await page.click('#scOpen');
+  await page.waitForSelector('#devpanel:not([hidden])');
   await shot('device');
+  await page.click('#rpClose');
 
   step('running devices: live display panel, input, stops when hidden or closed');
   await page.click('#btnDevToggle');
@@ -321,14 +347,29 @@ try {
   if (!/input tap \d+ \d+/.test(sent)) problems.push(`tap did not reach the phone: ${JSON.stringify(sent)}`);
   if (!sent.includes('input keyevent 3')) problems.push('Home button did not reach the phone');
   await shot('running-devices');
-  await page.click('#mrClose');
+
+  step('screenshots: thumbnail, preview, small JPEG, send to AI');
+  await page.click('#mrShot');
+  await page.waitForSelector('#mrShots img');
+  await page.click('#mrShots img');
+  await page.waitForSelector('#dlgShot[open]');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#shSaveJpg')]);
+  if (!dl.suggestedFilename().endsWith('.jpg')) problems.push(`screenshot saved as ${dl.suggestedFilename()}`);
+  const jpgSize = fs.statSync(await dl.path()).size;
+  if (jpgSize > 400_000) problems.push(`JPEG too large: ${jpgSize} bytes`);
+  await shot('screenshot-preview');
+  await page.click('#shToAi');
+  await page.waitForSelector('#aipanel:not([hidden]) #aiCtx .ctxchip.img');
+  await page.click('#aiCtx .ctxchip.img button');
+  if (await page.$('#aiCtx .ctxchip.img')) problems.push('attached screenshot could not be removed');
+  await page.click('#rpClose');
   await page.waitForSelector('#devpanel', { state: 'hidden' });
   await page.waitForTimeout(500);
   const st = await page.evaluate(async () => (await (await fetch(`/api/devices/mirror/status?serial=${encodeURIComponent(document.querySelector('#mrSerial').value)}`)).json()));
   if (st.active) problems.push('live stream kept running after closing the panel');
   await page.click('#devBadge');
   await page.waitForSelector('#devpanel:not([hidden])', { timeout: 5000 }).catch(() => problems.push('the 📱 badge did not open Running Devices'));
-  await page.click('#mrClose');
+  await page.click('#rpClose');
 
   step('publish: Play checklist, upload key, signed AAB');
   fs.writeFileSync(path.join(projDir(), 'FAKE_AAB'), aab(16384));
@@ -393,7 +434,7 @@ try {
   await shot('phone-ai');
   const ov = await overflow();
   if (ov > 2) problems.push(`phone: page scrolls sideways by ${ov}px`);
-  await page.click('#aiClose');
+  await page.click('#mnav [data-mview=code]');
   await page.waitForSelector('body.m-code');
 } catch (e) {
   problems.push(`flow: ${e.message.split('\n').slice(0, 4).join(' | ')}`);

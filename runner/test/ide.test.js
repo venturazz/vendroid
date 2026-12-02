@@ -852,3 +852,55 @@ test('live display: H.264 stream, encoder size fallback, input mapping and valid
   assert.equal((await fetch(`${ctx.base}/api/devices/mirror/stream?serial=${D}`)).status, 401, 'needs login');
   assert.equal((await api('/api/devices/mirror/stream?serial=bad%20serial')).status, 400);
 });
+
+test('chat with screenshots: images reach Hermes and OpenAI-compatible providers as image_url parts; bad images refused', async () => {
+  const seen = [];
+  const srv = http.createServer((req, res) => {
+    let b = '';
+    req.on('data', (c) => (b += c));
+    req.on('end', () => {
+      seen.push(JSON.parse(b));
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'X-Hermes-Session-Id': 'sess-img' });
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'I see a cut-off title.' } }] })}\n\n`);
+      res.end('data: [DONE]\n\n');
+    });
+  }).listen(0, '127.0.0.1');
+  await new Promise((r) => srv.once('listening', r));
+  const P = '/api/projects/hello-views';
+  const img = `data:image/jpeg;base64,${Buffer.from('fake-jpeg-bytes').toString('base64')}`;
+  try {
+    const base = `http://127.0.0.1:${srv.address().port}/v1`;
+    await api('/api/ai/providers', { method: 'POST', body: { name: 'Img Hermes', kind: 'hermes', baseUrl: base } });
+    await api('/api/ai/providers', { method: 'POST', body: { name: 'Img Vision', kind: 'openai', baseUrl: base, model: 'vision-model' } });
+    for (const providerId of ['img-hermes', 'img-vision']) {
+      await api(`${P}/ai/clear`, { method: 'POST' });
+      const t = await (await api(`${P}/ai/chat`, { method: 'POST', body: { message: 'Why is the title cut off?', providerId, images: [img] }, raw: true })).text();
+      assert.match(t, /event: done/, t);
+      const last = seen.at(-1).messages.at(-1);
+      assert.ok(Array.isArray(last.content), `${providerId}: content parts`);
+      assert.equal(last.content[0].type, 'text');
+      assert.match(last.content[0].text, /Why is the title cut off\?/);
+      assert.deepEqual(last.content[1], { type: 'image_url', image_url: { url: img } });
+      const h = (await api(`${P}/ai/history`)).data.messages;
+      assert.equal(h.at(-2).images, 1, 'history keeps the count, not the image');
+      assert.doesNotMatch(JSON.stringify(h), /base64/);
+    }
+    const bad = (images) => api(`${P}/ai/chat`, { method: 'POST', body: { message: 'x', providerId: 'img-vision', images } });
+    assert.equal((await bad(['https://evil.example/x.png'])).status, 400);
+    assert.equal((await bad(['data:image/svg+xml;base64,PHN2Zz4='])).status, 400);
+    assert.equal((await bad([img, img, img, img])).status, 400);
+  } finally { srv.close(); }
+});
+
+test('live display: Super Hemat quality streams 360 px at 0.4 Mbps', async () => {
+  const S = ctx.env.FAKE_STATE;
+  const D = '10.147.17.9:5555';
+  await api('/api/devices/connect', { method: 'POST', body: { target: D } });
+  const ac = new AbortController();
+  const r = await fetch(`${ctx.base}/api/devices/mirror/stream?serial=${D}&quality=eco`, { headers: { Cookie: ctx.cookie }, signal: ac.signal });
+  assert.equal(r.status, 200);
+  await r.body.getReader().read();
+  assert.match(fs.readFileSync(path.join(S, 'screenrecord'), 'utf8').trim().split('\n').at(-1), /--size 368x816 --bit-rate 400000/);
+  assert.equal((await api(`/api/devices/mirror/status?serial=${D}`)).data.quality, 'eco');
+  ac.abort();
+});

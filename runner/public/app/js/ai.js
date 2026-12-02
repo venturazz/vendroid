@@ -1,7 +1,9 @@
 // AI coding panel: chat with 9Router about the active project, review proposed edits as diffs,
 // apply with one click (with undo), or hand the task to Hermes Agent.
 import { $, app, api, pApi, el, toast, guard, busy, postStream, renderDiff, emit, on, pref, setPref, actionButton, notify, perFrame, reportNet } from './core.js';
-import { selectionText, openTabs, openFile, saveAll, reloadFromDisk } from './editor.js';
+import { toggleRight } from './rightpanel.js';
+import { selectionText, openTabs, openFile, openDiff, saveAll, reloadFromDisk } from './editor.js';
+import { rightState, setRightMode } from './rightpanel.js';
 
 const extraContext = new Set();
 let sending = null; // AbortController
@@ -10,12 +12,9 @@ let latestFailedBuild = null;
 
 export function setLatestFailedBuild(id) { latestFailedBuild = id; }
 
-export function toggleAi(show = $('aipanel').hidden, { reveal = true } = {}) {
-  if (reveal) emit('reveal', show ? 'ai' : 'code');
-  $('aipanel').hidden = !show;
-  $('aiResizer').hidden = !show;
-  setPref('aiOpen', show);
-  if (show && reveal) $('aiInput').focus();
+export function toggleAi(show, { reveal = true } = {}) {
+  toggleRight('ai', show, { reveal });
+  if (!$('aipanel').hidden && reveal) $('aiInput').focus();
 }
 
 // ---- engines (Settings → AI providers)
@@ -136,7 +135,7 @@ export async function loadAi() {
   let msgs = [];
   try { msgs = (await pApi('/ai/history')).messages; } catch { /* none */ }
   if (!msgs.length) { renderEmpty(); resumeActive(); return; }
-  for (const m of msgs) box.append(messageEl(m.role, m.content, { context: m.context, engine: m.engine, tools: m.tools }));
+  for (const m of msgs) box.append(messageEl(m.role, m.content, { context: m.context, engine: m.engine, tools: m.tools, imageCount: m.images }));
   box.scrollTop = box.scrollHeight;
   resumeActive();
 }
@@ -191,7 +190,7 @@ function renderBody(text, body) {
   flush();
 }
 
-function messageEl(role, content, { context, engine: eng, tools } = {}) {
+function messageEl(role, content, { context, engine: eng, tools, images, imageCount } = {}) {
   const body = el('div', { class: 'body' });
   if (role === 'assistant') renderBody(content, body); else body.textContent = content;
   return el('div', { class: `msg ${role}` },
@@ -202,6 +201,8 @@ function messageEl(role, content, { context, engine: eng, tools } = {}) {
       return f.d;
     })() : null,
     body,
+    images?.length ? el('div', { class: 'imgs' }, images.map((u) => el('img', { src: u, alt: 'Attached screenshot' }))) : null,
+    !images?.length && imageCount ? el('div', { class: 'ctxlist', text: `🖼 ${imageCount} image${imageCount === 1 ? '' : 's'} attached` }) : null,
     role === 'user' && context?.length ? el('div', { class: 'ctxlist', text: `context: ${context.join(', ')}` }) : null);
 }
 
@@ -244,18 +245,21 @@ function proposalEl(p) {
     toast('Reverted', 'ok');
     setTimeout(update);
   });
-  header.append(el('b', { text: `Proposed changes · ${p.files.length} file${p.files.length === 1 ? '' : 's'}` }), el('span', { class: 'grow' }), undoBtn, applyRun, applyAll);
+  const added = p.files.reduce((n, f) => n + f.added, 0);
+  const removed = p.files.reduce((n, f) => n + f.removed, 0);
+  // Diffs are read in the editor (wide), not in the narrow chat: Review opens all files in one tab.
+  const review = el('button', { class: 'small', text: '🔍 Review', title: 'Open the full diff in the editor', onclick: () => reviewDiff(p.files.map((f) => f.diff).join('\n'), `Δ AI changes (${p.files.length})`) });
+  header.append(el('b', { text: `Proposed changes · ${p.files.length} file${p.files.length === 1 ? '' : 's'}` }),
+    el('span', { class: 'stat' }, el('span', { class: 'a', text: `+${added}` }), ' ', el('span', { class: 'r', text: `-${removed}` })),
+    el('span', { class: 'grow' }), review, undoBtn, applyRun, applyAll);
   card.append(header);
   for (const f of p.files) {
-    const diff = renderDiff(f.diff);
-    diff.hidden = p.files.length > 2;
     const row = el('div', { class: 'pf' },
-      el('div', { class: 'pfh', onclick: () => { diff.hidden = !diff.hidden; } },
+      el('div', { class: 'pfh', title: 'Open this diff in the editor', onclick: () => reviewDiff(f.diff, `Δ AI ${f.path.split('/').pop()}`) },
         el('span', { text: f.action === 'create' ? '＋' : '✎' }),
         el('span', { class: 'grow', text: f.path }),
         el('span', { class: 'stat' }, el('span', { class: 'a', text: `+${f.added}` }), ' ', el('span', { class: 'r', text: `-${f.removed}` })),
-        actionButton({ class: 'small', text: 'Apply', onclick: (e) => e.stopPropagation() }, () => doApply([f.path]))),
-      diff);
+        actionButton({ class: 'small', text: 'Apply', onclick: (e) => e.stopPropagation() }, () => doApply([f.path]))));
     fileEls.push({ path: f.path, row });
     card.append(row);
   }
@@ -271,10 +275,26 @@ function renderCtx() {
   const box = $('aiCtx');
   box.textContent = '';
   if (currentFile) box.append(el('span', { class: 'ctxchip auto', title: 'The open file is always included' }, `📄 ${currentFile.split('/').pop()}`));
-  for (const p of extraContext) {
+  for (const a of attachments) {
+    box.append(el('span', { class: 'ctxchip img', title: 'Screenshot sent with the next message' }, el('img', { src: a.dataUrl, alt: '' }), `🖼 ${a.label}`,
+      el('button', { text: '×', title: 'Remove', onclick: () => { attachments.splice(attachments.indexOf(a), 1); renderCtx(); } })));
+  }
+  const all = [...extraContext];
+  const shown = ctxExpanded || all.length <= 3 ? all : all.slice(0, 2);
+  for (const p of shown) {
     box.append(el('span', { class: 'ctxchip', title: p }, p.split('/').pop(), el('button', { text: '×', title: 'Remove', onclick: () => { extraContext.delete(p); renderCtx(); } })));
   }
+  if (all.length > 3) box.append(el('button', { class: 'ghost ctxmore', text: ctxExpanded ? 'show less' : `+${all.length - shown.length} more`, onclick: () => { ctxExpanded = !ctxExpanded; renderCtx(); } }));
 }
+let ctxExpanded = false;
+const attachments = []; // { dataUrl, label } screenshots for the next message (max 3)
+on('ai-attach-image', (a) => {
+  if (attachments.length >= 3) attachments.shift();
+  attachments.push(a);
+  renderCtx();
+  toggleAi(true);
+  toast('Screenshot attached. Describe what to look at, then Send. The model must support images.', 'ok');
+});
 on('active-file', (p) => { currentFile = p; renderCtx(); });
 on('ai-add-context', (p) => { extraContext.add(p); renderCtx(); toggleAi(true); });
 $('aiAddFile').addEventListener('click', guard(async () => {
@@ -323,10 +343,11 @@ async function send() {
   const ctx = [...new Set([currentFile, ...extraContext].filter(Boolean))];
   clearComposer(text);
   await runTurn({
-    text, ctx, prov,
+    text, ctx, prov, images: attachments.map((a) => a.dataUrl),
     body: {
       providerId: prov.id, ...($('aiModel').value.trim() ? { model: $('aiModel').value.trim() } : {}),
       message: text, activeFile: currentFile || undefined, contextFiles: [...extraContext],
+      ...(attachments.length ? { images: attachments.map((a) => a.dataUrl) } : {}),
       selection: selectionText() || undefined,
       ...($('aiWithBuild').checked && latestFailedBuild ? { buildId: latestFailedBuild } : {}),
     },
@@ -334,10 +355,11 @@ async function send() {
 }
 
 /** Render one turn. Either starts it (body) or attaches to a running job (job). */
-async function runTurn({ text, ctx, prov, body, job }) {
+async function runTurn({ text, ctx, prov, body, job, images }) {
   const box = $('aiMessages');
   box.querySelector('.ai-empty')?.remove();
-  box.append(messageEl('user', text, { context: ctx }));
+  box.append(messageEl('user', text, { context: ctx, images }));
+  if (body) { attachments.length = 0; renderCtx(); }
   const reply = messageEl('assistant', '', { engine: prov?.name || job?.engine });
   reply.classList.add('thinking');
   const think = foldBox('reasoning', '💭 Thinking…', true);
@@ -499,7 +521,14 @@ function clearComposer(text) {
   ta.value = '';
   lastSent = { text, at: Date.now() };
   setPref(`aiDraft:${app.project.id}`, '');
+  autoGrow();
   if (hadFocus) setTimeout(() => ta.focus(), 0);
+}
+/** The message box grows with its text (2 lines … 40 % of the screen). */
+function autoGrow() {
+  const ta = $('aiInput');
+  ta.style.height = 'auto';
+  ta.style.height = `${Math.min(ta.scrollHeight + 2, Math.round(innerHeight * 0.4))}px`;
 }
 function dropCommitEcho() {
   const ta = $('aiInput');
@@ -515,6 +544,7 @@ $('aiInput').addEventListener('keydown', (e) => {
 $('aiInput').addEventListener('compositionend', () => setTimeout(dropCommitEcho, 0));
 $('aiInput').addEventListener('input', () => {
   dropCommitEcho();
+  autoGrow();
   setPref(`aiDraft:${app.project.id}`, $('aiInput').value);
 });
 $('aiClear').addEventListener('click', guard(async () => {
@@ -522,7 +552,6 @@ $('aiClear').addEventListener('click', guard(async () => {
   await pApi('/ai/clear', { method: 'POST' });
   await loadAi();
 }));
-$('aiClose').addEventListener('click', () => toggleAi(false));
 $('btnAiToggle').addEventListener('click', () => toggleAi());
 $('aiHermes').addEventListener('click', busy($('aiHermes'), async () => {
   const text = $('aiInput').value.trim();
@@ -550,4 +579,12 @@ export function askToFix(kind, detail) {
 
 export function restoreDraft() {
   $('aiInput').value = pref(`aiDraft:${app.project.id}`, '');
+  autoGrow();
+}
+
+/** Open a diff in the editor. In Focus mode the editor is hidden, so step back to Normal first. */
+function reviewDiff(diff, title) {
+  if (rightState().mode === 'focus') setRightMode('normal');
+  openDiff(title, diff);
+  emit('reveal', 'code');
 }

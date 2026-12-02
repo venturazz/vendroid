@@ -4,6 +4,7 @@
 // Without WebCodecs H.264 (or with Live off) the panel shows on-demand screenshots, which are
 // still tappable.
 import { $, app, api, el, toast, guard, on, emit, pref, setPref, reportNet, prompt } from './core.js';
+import { toggleRight } from './rightpanel.js';
 
 const TEXT_OK = /^[A-Za-z0-9 .,@:/+\-=?!#_]{1,200}$/;
 const canDecode = typeof VideoDecoder !== 'undefined' && typeof EncodedVideoChunk !== 'undefined';
@@ -20,19 +21,12 @@ const serial = () => $('mrSerial').value;
 const liveWanted = () => $('mrLive').checked && app.cfg.liveDisplay !== false && !noCodec;
 
 // ---------------------------------------------------------------- panel chrome
-export function toggleDevPanel(show = panel().hidden, { reveal = true } = {}) {
-  if (reveal) emit('reveal', show ? 'device' : 'code');
-  open = show;
-  panel().hidden = !show;
-  $('devResizer').hidden = !show;
-  $('btnDevToggle').classList.toggle('on', show);
-  setPref('devOpen', show);
-  setTimeout(sync);
-}
+export function toggleDevPanel(show, opts) { toggleRight('device', show, opts); }
+on('right-changed', (st) => { open = st.open && st.tab === 'device'; setTimeout(sync); });
 $('btnDevToggle').addEventListener('click', () => toggleDevPanel());
+on('open-device', () => toggleDevPanel(true));
 // The 📱 badge in the top bar opens the panel too (it is where people look for the phone).
 $('devBadge').addEventListener('click', () => { if (app.project) toggleDevPanel(true); else toast('Open a project to see the phone screen'); });
-$('mrClose').addEventListener('click', () => toggleDevPanel(false));
 
 on('devices', (devs) => {
   const sel = $('mrSerial');
@@ -59,7 +53,6 @@ $('mrQuality').addEventListener('change', guard(async () => {
 document.addEventListener('visibilitychange', () => sync());
 window.addEventListener('hashchange', () => setTimeout(sync, 50));
 on('reveal', () => setTimeout(sync, 50));
-on('project-opened', () => { if (pref('devOpen', false)) toggleDevPanel(true, { reveal: false }); });
 
 function hint(text, kind = '') {
   const h = $('mrHint');
@@ -379,14 +372,80 @@ $('mrRefresh').addEventListener('click', () => {
   else if (liveWanted()) restart();
   else refreshShot();
 });
-$('mrShot').addEventListener('click', guard(async () => {
+// ---------------------------------------------------------------- screenshots
+// 📷 adds a thumbnail (last 10, kept in this tab only). While live, the picture comes from the
+// stream (instant, no extra load on the phone's upload); otherwise from adb screencap.
+const shots = [];
+let current = null;
+async function capture() {
   const s = serial();
   if (!s) throw new Error('No phone connected');
-  const r = await fetch(`/api/devices/screenshot?serial=${encodeURIComponent(s)}`, { cache: 'no-store' });
-  if (!r.ok) throw new Error(`Screenshot failed (HTTP ${r.status})`);
-  const a = el('a', { href: URL.createObjectURL(await r.blob()), download: `screen-${new Date().toISOString().replace(/[:.]/g, '-')}.png` });
+  let blob;
+  if (session?.shown) blob = await new Promise((r) => $('mrCanvas').toBlob(r, 'image/png'));
+  if (!blob) {
+    const r = await fetch(`/api/devices/screenshot?serial=${encodeURIComponent(s)}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`Screenshot failed (HTTP ${r.status})`);
+    blob = await r.blob();
+  }
+  const bmp = await createImageBitmap(blob);
+  const item = { blob, url: URL.createObjectURL(blob), w: bmp.width, h: bmp.height, at: new Date() };
+  bmp.close();
+  shots.unshift(item);
+  while (shots.length > 10) URL.revokeObjectURL(shots.pop().url);
+  renderShots();
+  toast('Screenshot added below the screen: click it to save or send to the AI', 'ok');
+}
+function renderShots() {
+  const box = $('mrShots');
+  box.textContent = '';
+  box.hidden = !shots.length;
+  for (const it of shots) box.append(el('img', { src: it.url, alt: 'Screenshot', title: `${it.at.toLocaleTimeString()} · ${it.w}×${it.h}`, onclick: () => openShot(it) }));
+}
+function openShot(it) {
+  current = it;
+  $('shImg').src = it.url;
+  $('shBody').classList.remove('zoom');
+  $('shTitle').textContent = `Screenshot ${it.at.toLocaleTimeString()}`;
+  $('shMeta').textContent = `${it.w}×${it.h} · PNG ${Math.round(it.blob.size / 1024)} kB`;
+  $('dlgShot').showModal();
+}
+/** JPEG at most `maxW` px wide: small enough to share or send to a model. */
+async function toJpeg(blob, maxW = 1080, q = 0.85) {
+  const bmp = await createImageBitmap(blob);
+  const k = Math.min(1, maxW / bmp.width);
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k);
+  c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close();
+  return new Promise((r) => c.toBlob(r, 'image/jpeg', q));
+}
+const stamp = (d) => d.toISOString().replace(/[:.]/g, '-');
+function download(blob, name) {
+  const a = el('a', { href: URL.createObjectURL(blob), download: name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$('mrShot').addEventListener('click', guard(capture));
+$('shImg').addEventListener('click', () => $('shBody').classList.toggle('zoom'));
+$('shZoom').addEventListener('click', () => $('shBody').classList.toggle('zoom'));
+$('shSaveJpg').addEventListener('click', guard(async () => {
+  const j = await toJpeg(current.blob);
+  download(j, `screen-${stamp(current.at)}.jpg`);
+  toast(`Saved JPEG (${Math.round(j.size / 1024)} kB)`, 'ok');
+}));
+$('shSavePng').addEventListener('click', () => download(current.blob, `screen-${stamp(current.at)}.png`));
+$('shDelete').addEventListener('click', () => {
+  const i = shots.indexOf(current);
+  if (i >= 0) { URL.revokeObjectURL(shots[i].url); shots.splice(i, 1); }
+  $('dlgShot').close();
+  renderShots();
+});
+$('shToAi').addEventListener('click', guard(async () => {
+  const j = await toJpeg(current.blob, 1080, 0.8);
+  const dataUrl = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(j); });
+  $('dlgShot').close();
+  emit('ai-attach-image', { dataUrl, label: `screen ${current.at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` });
 }));
 
 // ---------------------------------------------------------------- layout: keep the phone's aspect ratio

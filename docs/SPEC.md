@@ -89,6 +89,7 @@ Version 2.1, branch `feat/android-remote-runner`. Each item has an ID, so you ca
 | A-7 | Send to Hermes | Webhook `event: agent_task` with project, task, files, error |
 | A-8 | Analysis | Analyze Error / Triage Crash (root cause, affected, fix steps) *(v1)* |
 | A-9 | Model | `NINE_ROUTER_MODEL`, temperature 0.2, `AI_CODE_MAX_TOKENS` (8000) |
+| A-9b | Layout | Engine/model in the panel header, message box grows with its text, context chips fold after 3. Proposal cards show files and +/- totals; **🔍 Review** (or a file row) opens the diff in an editor tab. Screenshots can be attached (max 3, sent as `image_url` parts to Hermes and OpenAI-compatible vision models; history keeps only the count) |
 | A-10 | Activity | Tool calls and reasoning in collapsible blocks ("Activity · 6 tool calls · 12s"), open while the turn runs, folded after; approval cards stay outside the fold |
 | A-11 | Context meter | OpenAI-compatible engines: tokens of the last request (reported by the provider, else ~4 chars/token) and % of the provider's context window (`NINE_ROUTER_CONTEXT`, or per provider in Settings). Hermes: session token totals only, since its API does not report the current context size |
 
@@ -146,9 +147,11 @@ Connect by tunnel address, auto-reconnect with back-off, Reconnect / Restart ADB
 
 | ID | Item | Behaviour |
 |---|---|---|
-| D-10 | Panel | 📱 in the activity bar opens a resizable panel docked right (Phone view on phones): phone screen with a device frame, toolbar (power, volume, back, home, recents, type text, screenshot, refresh), status line (Mbps, fps, size) |
+| D-9 | Right tool window | AI and Running Devices share one panel docked right, with tabs ✨ AI · 📱 Device (only one visible). Widths: **Normal** (35 % of the window, ≥ 420 px, or dragged), **Wide** (55 %, file sidebar hidden; double-click the divider), **Focus** (panel takes the editor area, `Ctrl+Shift+I`). Phones: AI and Phone tabs in the bottom navigation |
+| D-10 | Panel | 📱 in the activity bar, the phone badge in the top bar or *Open Running Devices* in the bottom Device tab: phone screen with a device frame, toolbar (power, volume, back, home, recents, type text, screenshot, refresh), status line (Mbps, fps, size) |
+| D-10b | Screenshots | 📷 adds a thumbnail under the screen (last 10, this tab only; from the live stream when live, else adb screencap). Preview window: fit / 100 %, **Simpan** = JPEG ≤ 1080 px (~150-300 kB), **PNG asli**, **Kirim ke AI** (attached to the next chat message as an image), delete |
 | D-11 | Stream | `adb exec-out screenrecord` raw H.264 → `GET /api/devices/mirror/stream` → WebCodecs `VideoDecoder` → canvas. Nothing on the phone to install. Encoder restarts every 180 s (screenrecord limit) and when the phone rotates. If the size is too large for the phone's encoder (`Encoder failed (err=-38)`) it retries smaller |
-| D-12 | Quality | Hemat 540p 1 Mbps · Normal 720p 1.5 Mbps (default) · Tinggi 720p 3 Mbps. If the browser falls behind by > 1.5 s, the encoder stops, the backlog drains and it restarts one step lower |
+| D-12 | Quality | Super Hemat 360p 0.4 Mbps · Hemat 540p 1 Mbps · Normal 720p 1.5 Mbps (default) · Tinggi 720p 3 Mbps. If the browser falls behind by > 1.5 s, the encoder stops, the backlog drains and it restarts one step lower |
 | D-13 | Input | Click = tap, drag = swipe, hold = long press, wheel = scroll, right-click/Esc = Back, typing = text (safe character set), through one persistent `adb shell`. Xiaomi needs *USB debugging (Security settings)*; the panel says so when input is refused |
 | D-14 | Performance | Runs only while the panel is visible, Live is on and the tab is in the foreground; pauses while an APK installs to the same phone; one viewer per phone. **Live** off = tappable screenshots. `LIVE_DISPLAY=off` disables it on the runner. Without WebCodecs H.264 the panel falls back to screenshots |
 

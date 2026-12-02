@@ -177,30 +177,39 @@
       <div data-bpane="device" class="bpane" hidden>
         <div class="bar wrap">
           <select id="scSerial" title="Device"></select>
-          <button id="scCapture" class="primary">Capture Screen</button>
-          <label class="chk"><input type="checkbox" id="scAuto"> auto-refresh 3s</label>
-          <a id="scSave" class="btn" hidden>Save PNG</a>
+          <button id="scOpen" class="primary" title="Live screen, screenshots and controls">📱 Open Running Devices</button>
           <span class="grow"></span>
           <button id="scInstall">Install latest</button>
           <button id="scLaunch">Launch</button>
           <button id="scStop">Force Stop</button>
           <button id="scClear" class="danger">Clear Data</button>
         </div>
-        <div class="shot"><img id="scImg" alt="Device screenshot" hidden><p id="scHint" class="muted">Capture the phone screen on demand.</p></div>
+        <p class="muted small">The phone screen, screenshots and touch control are in <b>Running Devices</b> (📱 in the activity bar or the phone badge in the top bar).</p>
       </div>
     </section>
   </section>
 
-  <div class="resizer v" data-resize="dev" id="devResizer" hidden></div>
-  <aside class="devpanel" id="devpanel" hidden>
-    <div class="pane-head"><span>📱 RUNNING DEVICES</span><span class="grow"></span>
-      <button class="icon" id="mrClose" title="Close">✕</button>
+  <div class="resizer v" data-resize="right" id="rpResizer" title="Drag to resize · double-click: Normal / Wide" hidden></div>
+  <aside class="rightpanel" id="rightpanel" hidden>
+    <div class="rp-head">
+      <div class="rp-tabs" role="tablist">
+        <button data-rtab="ai" role="tab">✨ AI</button>
+        <button data-rtab="device" role="tab">📱 Device</button>
+      </div>
+      <span class="grow"></span>
+      <div class="rp-modes" role="group" aria-label="Panel width">
+        <button data-rmode="normal" title="Normal width">▭</button>
+        <button data-rmode="wide" title="Wide (hides the file sidebar)">▬</button>
+        <button data-rmode="focus" title="Focus: panel takes the whole editor area (Ctrl+Shift+I)">⛶</button>
+      </div>
+      <button class="icon" id="rpClose" title="Close panel">✕</button>
     </div>
+  <section class="devpanel" id="devpanel" hidden>
     <div class="mr-bar">
       <select id="mrSerial" title="Phone"></select>
       <label class="chk small"><input type="checkbox" id="mrLive"> Live</label>
-      <select id="mrQuality" title="Quality (Hemat 540p 1 Mbps · Normal 720p 1.5 Mbps · Tinggi 720p 3 Mbps)">
-        <option value="low">Hemat</option><option value="normal">Normal</option><option value="high">Tinggi</option>
+      <select id="mrQuality" title="Quality: Super Hemat 360p 0.4 Mbps · Hemat 540p 1 Mbps · Normal 720p 1.5 Mbps · Tinggi 720p 3 Mbps">
+        <option value="eco">Super Hemat</option><option value="low">Hemat</option><option value="normal">Normal</option><option value="high">Tinggi</option>
       </select>
     </div>
     <div class="mr-main">
@@ -219,28 +228,27 @@
         <button data-key="recents" title="Recent apps">▢</button>
         <hr>
         <button id="mrType" title="Type text">⌨</button>
-        <button id="mrShot" title="Save screenshot (PNG)">📷</button>
+        <button id="mrShot" title="Capture the screen (thumbnail below; click it to save or send to the AI)">📷</button>
         <button id="mrRefresh" title="Refresh the picture">⟳</button>
       </div>
     </div>
+    <div class="mr-shots" id="mrShots" hidden></div>
     <div class="mr-foot"><span id="mrStat" class="muted small"></span></div>
-  </aside>
-  <div class="resizer v" data-resize="ai" id="aiResizer" hidden></div>
-  <aside class="aipanel" id="aipanel" hidden>
-    <div class="pane-head"><span>✨ AI ASSISTANT</span><span class="grow"></span>
-      <span id="aiMeter" class="meter" hidden><span class="track"><span class="fill"></span></span><span class="lbl"></span></span>
-      <button class="icon" id="aiClear" title="New conversation">🗑</button>
-      <button class="icon" id="aiClose" title="Close (Ctrl+I)">✕</button>
-    </div>
-    <div id="aiMessages" class="ai-messages"></div>
-    <div class="ai-compose">
-      <div class="row ai-engine">
+  </section>
+  <section class="aipanel" id="aipanel" hidden>
+    <div class="pane-head ai-head">
+      <div class="ai-engine">
         <select id="aiEngine" title="AI engine (Settings → AI providers)"></select>
         <input id="aiModel" list="aiModels" placeholder="model" spellcheck="false" title="Model (empty = provider default)">
         <datalist id="aiModels"></datalist>
       </div>
+      <span id="aiMeter" class="meter" hidden><span class="track"><span class="fill"></span></span><span class="lbl"></span></span>
+      <button class="icon" id="aiClear" title="New conversation">🗑</button>
+    </div>
+    <div id="aiMessages" class="ai-messages"></div>
+    <div class="ai-compose">
       <div id="aiCtx" class="ai-ctx"></div>
-      <textarea id="aiInput" rows="3" placeholder="Describe a screen, feature or fix… (Enter to send, Shift+Enter for a new line)"></textarea>
+      <textarea id="aiInput" rows="2" placeholder="Describe a screen, feature or fix… (Enter to send, Shift+Enter for a new line)"></textarea>
       <div class="row">
         <button id="aiAddFile" class="ghost small" title="Add a file to the context">＋ file</button>
         <label class="chk small" title="Include the latest build error"><input type="checkbox" id="aiWithBuild"> build error</label>
@@ -250,6 +258,7 @@
         <button id="aiSend" class="primary small">Send</button>
       </div>
     </div>
+  </section>
   </aside>
 </main>
 
@@ -271,6 +280,19 @@
   <button data-mview="device" title="Running device">📱<span>Phone</span></button>
   <button data-mview="ai" title="AI assistant">✨<span>AI</span></button>
 </nav>
+
+<dialog id="dlgShot" class="shotdlg">
+  <div class="row shot-head">
+    <b id="shTitle">Screenshot</b><span id="shMeta" class="muted small"></span><span class="grow"></span>
+    <button id="shZoom" class="small" title="Toggle 100 % / fit">🔍 100%</button>
+    <button id="shSaveJpg" class="small primary" title="JPEG, max 1080 px wide (about 150-300 kB)">💾 Simpan</button>
+    <button id="shSavePng" class="small" title="Original PNG (full size)">PNG asli</button>
+    <button id="shToAi" class="small" title="Attach to the AI chat">✨ Kirim ke AI</button>
+    <button id="shDelete" class="small danger" title="Remove from the list">🗑</button>
+    <button class="small" data-close>✕</button>
+  </div>
+  <div class="shot-body" id="shBody"><img id="shImg" alt="Screenshot preview"></div>
+</dialog>
 
 <div id="toast" class="toast" role="status" hidden></div>
 

@@ -11,6 +11,7 @@ import { refreshPublish } from './publish.js';
 import { connectLive, disconnectLive } from './live.js';
 import './mobile.js';
 import './mirror.js';
+import { showRight, setRightMode, toggleFocus } from './rightpanel.js';
 import { netError, renderNetlog } from './netlog.js';
 import { onNetError } from './core.js';
 onNetError(netError);
@@ -156,13 +157,15 @@ function resizer(handle, apply) {
 const root = document.documentElement.style;
 const restoreSize = (k, d) => root.setProperty(`--${k}`, pref(`size:${k}`, d));
 restoreSize('sidebar-w', '260px');
-restoreSize('ai-w', '400px');
-restoreSize('dev-w', '340px');
+
+if (pref('size:right-w', null)) root.setProperty('--right-w', pref('size:right-w', null));
 restoreSize('bottom-h', '260px');
 const setSize = (k, px) => { root.setProperty(`--${k}`, `${Math.round(px)}px`); setPref(`size:${k}`, `${Math.round(px)}px`); };
 resizer(document.querySelector('[data-resize=sidebar]'), (e) => setSize('sidebar-w', Math.max(160, Math.min(e.clientX - 44, innerWidth * 0.6))));
-resizer(document.querySelector('[data-resize=dev]'), (e) => setSize('dev-w', Math.max(240, Math.min($('devpanel').getBoundingClientRect().right - e.clientX, innerWidth * 0.6))));
-resizer(document.querySelector('[data-resize=ai]'), (e) => setSize('ai-w', Math.max(280, Math.min(innerWidth - e.clientX, innerWidth * 0.7))));
+resizer($('rpResizer'), (e) => {
+  setRightMode('normal');
+  setSize('right-w', Math.max(320, Math.min($('rightpanel').getBoundingClientRect().right - e.clientX, innerWidth * 0.8)));
+});
 resizer(document.querySelector('[data-resize=bottom]'), (e) => {
   const center = document.querySelector('.center').getBoundingClientRect();
   setSize('bottom-h', Math.max(80, Math.min(center.bottom - e.clientY, center.height - 100)));
@@ -185,7 +188,7 @@ document.addEventListener('keydown', (e) => {
     enter: mod && !e.shiftKey && (() => $('btnRun').click()),
     p: mod && !e.shiftKey && (() => quickOpen()),
     s: mod && !e.shiftKey && (() => save()),
-    i: mod && !e.shiftKey && (() => toggleAi()),
+    i: mod && (() => (e.shiftKey ? toggleFocus() : toggleAi())),
     '`': mod && (() => toggleBottom()),
     f: mod && e.shiftKey && (() => showView('search')),
     e: mod && e.shiftKey && (() => showView('explorer')),
@@ -242,7 +245,7 @@ async function openProject(id) {
   resetBottom();
   await Promise.all([restoreTabs(), refreshGit(), refreshBuilds(), loadAi(), refreshPublish()]);
   restoreDraft();
-  toggleAi(pref('aiOpen', false), { reveal: false });
+  if (pref('rightOpen', pref('aiOpen', false))) showRight(pref('rightTab', 'ai'), { reveal: false });
   emit('project-opened');
   if (!p.hasGradlew && p.android) toast('This project has no gradlew wrapper: builds need ./gradlew in the project root.', 'err');
   api('/api/projects').then((r) => emit('projects', r.projects)).catch(() => {});

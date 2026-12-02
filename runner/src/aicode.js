@@ -161,7 +161,7 @@ export async function chat(p, opts, onDelta, signal, prov) {
     { role: 'user', content: `Current project state (always up to date, prefer it over earlier messages):\n\n${ctx.text}` },
     { role: 'assistant', content: 'Understood. I have the project context.' },
     ...history.slice(-12).map((m) => ({ role: m.role, content: m.content })),
-    { role: 'user', content: opts.message },
+    { role: 'user', content: opts.images?.length ? [{ type: 'text', text: opts.message }, ...opts.images.map((url) => ({ type: 'image_url', image_url: { url } }))] : opts.message },
   ];
   let text = '';
   const meta = {};
@@ -171,14 +171,14 @@ export async function chat(p, opts, onDelta, signal, prov) {
   }
   const proposal = propose(p, parseEdits(text));
   const now = new Date().toISOString();
-  history.push({ role: 'user', content: opts.message, at: now, context: ctx.included });
+  history.push({ role: 'user', content: opts.message, at: now, context: ctx.included, ...(opts.images?.length ? { images: opts.images.length } : {}) });
   history.push({ role: 'assistant', content: text, at: now, proposalId: proposal?.id || null, engine: prov.name, model: prov.model || null });
   saveHistory(p.id, history);
   // Context use = prompt tokens of this call (the whole conversation we sent). Estimate ~4 chars/token
   // when the provider does not report usage.
   const usage = meta.usage
     ? { contextTokens: meta.usage.prompt_tokens || 0, outputTokens: meta.usage.completion_tokens || 0, estimated: false }
-    : { contextTokens: Math.round(messages.reduce((n, m) => n + m.content.length, 0) / 4), outputTokens: Math.round(text.length / 4), estimated: true };
+    : { contextTokens: Math.round(messages.reduce((n, m) => n + (typeof m.content === 'string' ? m.content.length : 1000), 0) / 4), outputTokens: Math.round(text.length / 4), estimated: true };
   return { message: text, context: ctx.included, proposal, usage };
 }
 

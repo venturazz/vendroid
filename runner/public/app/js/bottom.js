@@ -46,7 +46,6 @@ export function showBottom(tab, { reveal = true } = {}) {
     document.querySelectorAll('.bottom-tabs [data-btab]').forEach((b) => b.classList.toggle('active', b.dataset.btab === tab));
     document.querySelectorAll('.bpane').forEach((p) => (p.hidden = p.dataset.bpane !== tab));
     if (tab === 'logcat') $('crashChip').hidden = true;
-    if (tab !== 'device' && $('scAuto').checked) { $('scAuto').checked = false; applyAuto(); }
     setPref('bottomTab', tab);
   }
 }
@@ -408,40 +407,7 @@ $('lcHermes').addEventListener('click', busy($('lcHermes'), async () => {
 }));
 
 // ---------------------------------------------------------------- device
-let shotBusy = false;
-let shotTimer = null;
-let lastUrl = null;
-async function capture() {
-  if (shotBusy) return;
-  const serial = $('scSerial').value;
-  if (!serial) { toast('No device selected', 'err'); return; }
-  shotBusy = true;
-  $('scCapture').disabled = true;
-  try {
-    const blob = await api(`/api/devices/screenshot?serial=${encodeURIComponent(serial)}`);
-    if (lastUrl) URL.revokeObjectURL(lastUrl);
-    lastUrl = URL.createObjectURL(blob);
-    $('scImg').src = lastUrl;
-    $('scImg').hidden = false;
-    $('scHint').hidden = true;
-    $('scSave').hidden = false;
-    $('scSave').href = lastUrl;
-    $('scSave').download = `screen-${app.project?.id || 'device'}-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
-  } catch (e) {
-    toast(e.message, 'err');
-    $('scAuto').checked = false;
-    applyAuto();
-  } finally {
-    shotBusy = false;
-    $('scCapture').disabled = false;
-  }
-}
-function applyAuto() {
-  clearInterval(shotTimer);
-  if ($('scAuto').checked) shotTimer = setInterval(() => { if (!document.hidden) capture(); }, 3000);
-}
-$('scCapture').addEventListener('click', capture);
-$('scAuto').addEventListener('change', () => { applyAuto(); if ($('scAuto').checked) capture(); });
+$('scOpen').addEventListener('click', () => emit('open-device'));
 const act = (btn, action, label) => busy(btn, async () => {
   const serial = $('scSerial').value;
   if (!serial) throw new Error('No device selected');
@@ -451,7 +417,6 @@ const act = (btn, action, label) => busy(btn, async () => {
   if (action === 'install') toast('Installing…');
   const r = await api('/api/devices/action', { method: 'POST', body: { serial, action, projectId: p.id, packageName: p.packageName || undefined } });
   toast(`${label}: ${r.message || (r.ok ? 'ok' : 'failed')}`, r.ok ? 'ok' : 'err');
-  if (r.ok && (action === 'launch' || action === 'install')) setTimeout(capture, 1500);
 });
 $('scInstall').addEventListener('click', act($('scInstall'), 'install', 'Install'));
 $('scLaunch').addEventListener('click', act($('scLaunch'), 'launch', 'Launch'));
@@ -477,9 +442,6 @@ export function resetBottom() {
   lcLog.clear();
   lcAll = [];
   $('lcAi').hidden = true;
-  $('scImg').hidden = true;
-  $('scHint').hidden = false;
-  $('scSave').hidden = true;
   selected = null;
   attachBuild(null);
   newestCreated = '';
