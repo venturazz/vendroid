@@ -274,7 +274,7 @@ try {
   if (!(await page.textContent('.ed:not([hidden]) .cm-content')).includes('You tapped')) problems.push('editor content changed during run');
   await page.click('.bottom-tabs [data-btab=build]');
   await page.waitForSelector('#bState.succeeded');
-  await page.waitForSelector('#bLog div:has-text("Events injected")');
+  await page.waitForSelector('#bLog div:has-text("Launched ")');
   await shot('build-output');
 
   step('problems: a failing build lists compiler errors and marks the file');

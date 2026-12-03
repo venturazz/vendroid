@@ -76,6 +76,7 @@ export async function restartHelper(mode, serial) {
 export async function deviceAction(action, serial, pkg) {
   const map = { launch: argsLaunch, stop: argsStop, clear: argsClear };
   if (!map[action]) throw bad('Unknown action');
+  if (action === 'launch') return launchApp(serial, pkg);
   const r = await adb(map[action](serial, pkg), { timeoutMs: 30_000 });
   const output = (r.stdout + r.stderr).trim() || r.error || '';
   const failed = r.code !== 0 || /Error|Exception|No activities found|Failure/i.test(output);
@@ -249,4 +250,36 @@ export async function deviceInfo(serial) {
     screen: w && h ? { width: rotation % 2 ? h : w, height: rotation % 2 ? w : h, naturalWidth: w, naturalHeight: h, rotation, density: Number(/(\d+)\s*$/.exec(density)?.[1]) || null } : null,
     foreground: act ? { package: act[1], activity: act[2].startsWith('.') ? act[1] + act[2] : act[2] } : null,
   };
+}
+
+/**
+ * Launch an app the way the home screen does, without monkey: find the installed package (also a
+ * debug variant such as <id>.debug), resolve its MAIN/LAUNCHER activity and `am start` it.
+ * Returns { ok, message, package, activity, output }.
+ */
+export async function launchApp(serial, pkg) {
+  const s = need(serial);
+  needPkg(pkg);
+  const sh = (...a) => adb(['-s', s, 'shell', ...a], { timeoutMs: 20_000 });
+  const listed = (await sh('pm', 'list', 'packages', pkg)).stdout.split('\n').map((l) => l.trim().replace(/^package:/, '')).filter(Boolean);
+  const target = listed.includes(pkg) ? pkg : listed.find((p) => p.startsWith(`${pkg}.`)) || null;
+  if (!target) {
+    return { ok: false, package: pkg, message: `${pkg} is not installed on the phone. Install it first (Install latest / device_action install).`, output: listed.join('\n') };
+  }
+  const res = await sh('cmd', 'package', 'resolve-activity', '--brief', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', target);
+  const comp = res.stdout.split('\n').map((l) => l.trim()).reverse().find((l) => /^[\w.]+\/[\w.$]+$/.test(l));
+  if (!comp) {
+    if (/Unknown command|not found|Error/i.test(res.stdout + res.stderr) && !/No activity found/i.test(res.stdout)) {
+      const r = await adb(argsLaunch(s, target), { timeoutMs: 30_000 }); // Android < 7: no resolve-activity
+      const out = (r.stdout + r.stderr).trim();
+      const ok = r.code === 0 && !/No activities found|aborted|Error/i.test(out);
+      return { ok, package: target, message: ok ? `Launched ${target}` : `${target} has no launcher activity`, output: out.slice(-2000) };
+    }
+    return { ok: false, package: target, message: `${target} has no launcher activity: AndroidManifest.xml needs an activity with intent-filter MAIN + LAUNCHER (and android:exported="true").`, output: (res.stdout + res.stderr).trim().slice(-2000) };
+  }
+  const st = await sh('am', 'start', '-n', comp);
+  const out = (st.stdout + st.stderr).trim();
+  const ok = st.code === 0 && !/Error|Exception|does not exist|not exported/i.test(out);
+  const why = out.split('\n').find((l) => /Error|Exception|does not exist|not exported/i.test(l));
+  return { ok, package: target, activity: comp, message: ok ? `Launched ${comp}` : (why || out || 'am start failed').slice(0, 300), output: out.slice(-2000) };
 }

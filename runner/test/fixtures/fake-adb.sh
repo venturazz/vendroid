@@ -58,8 +58,24 @@ case "$1" in
       "dumpsys activity"*) echo "  mResumedActivity: ActivityRecord{1 u0 dev.test.views/.MainActivity t5}" ;;
       dumpsys*) echo "    SurfaceOrientation: $(cat "$S/rotation" 2>/dev/null || echo 0)" ;;
       monkey) echo "Events injected: 1" ;;
-      am) exit 0 ;;
-      pm) echo "Success" ;;
+      am) [ "$2" = "start" ] && { echo "$*" >> "$S/am"; echo "Starting: Intent { cmp=$4 }"; } ; exit 0 ;;
+      pm)
+        if [ "$2" = "list" ]; then
+          # installed: the package asked for (unless not_installed) + extra_pkgs
+          [ -f "$S/not_installed" ] || echo "package:$4"
+          for p in $(cat "$S/extra_pkgs" 2>/dev/null); do case "$p" in *"$4"*) echo "package:$p" ;; esac; done
+          exit 0
+        fi
+        echo "Success" ;;
+      cmd)
+        if [ "$3" = "resolve-activity" ]; then
+          pkg=$(eval echo "\${$#}")
+          [ -f "$S/no_launcher" ] && { echo "No activity found"; exit 0; }
+          echo "priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false"
+          echo "$pkg/.MainActivity"
+          exit 0
+        fi
+        exit 0 ;;
       pidof) echo "4242" ;;
     esac
     exit 0 ;;

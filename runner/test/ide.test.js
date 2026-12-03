@@ -346,7 +346,7 @@ test('agent API: MCP + REST with bearer token, cookie rejected for MCP', async (
   const built = JSON.parse((await call('start_build', { project: 'hello-views', install: true, launch: true, waitSeconds: 30 })).content[0].text);
   assert.equal(built.state, 'succeeded', built.logTail);
   assert.equal(built.trigger, 'agent');
-  assert.match(built.logTail, /Events injected: 1/);
+  assert.match(built.logTail, /Launched [\w.]+\/\.MainActivity/);
   const shot = await call('screenshot', {});
   assert.equal(shot.content[0].type, 'image');
   assert.equal(Buffer.from(shot.content[0].data, 'base64').subarray(1, 4).toString(), 'PNG');
@@ -944,6 +944,22 @@ test('MCP device tools for outside agents: device_info, ui_dump, device_input in
     ['input tap 540 1180', 'input swipe 10 20 10 20 900', 'input swipe 540 1800 540 600 250', 'input keyevent 4', "input text 'hi%sthere'"]);
 
   const launch = await api('/api/devices/action', { method: 'POST', body: { serial: D, action: 'launch', packageName: 'dev.test.views' } });
-  assert.equal(launch.data.message, 'Launched dev.test.views');
-  assert.match(launch.data.output, /Events injected: 1/, 'full output still available');
+  assert.equal(launch.data.message, 'Launched dev.test.views/.MainActivity');
+  assert.match(launch.data.output, /Starting: Intent/, 'full output still available');
+  // debug variant installed as <id>.debug
+  fs.writeFileSync(path.join(S, 'not_installed'), '');
+  fs.writeFileSync(path.join(S, 'extra_pkgs'), 'dev.test.views.debug\n');
+  assert.equal((await api('/api/devices/action', { method: 'POST', body: { serial: D, action: 'launch', packageName: 'dev.test.views' } })).data.message, 'Launched dev.test.views.debug/.MainActivity');
+  fs.rmSync(path.join(S, 'extra_pkgs'));
+  const missing = (await api('/api/devices/action', { method: 'POST', body: { serial: D, action: 'launch', packageName: 'dev.test.views' } })).data;
+  assert.equal(missing.ok, false);
+  assert.match(missing.message, /is not installed on the phone/);
+  fs.rmSync(path.join(S, 'not_installed'));
+  fs.writeFileSync(path.join(S, 'no_launcher'), '');
+  assert.match((await api('/api/devices/action', { method: 'POST', body: { serial: D, action: 'launch', packageName: 'dev.test.views' } })).data.message, /no launcher activity: AndroidManifest/);
+  fs.rmSync(path.join(S, 'no_launcher'));
+  // agents can launch any app (reference research) without a project
+  const ref = await call('device_action', { action: 'launch', packageName: 'com.android.settings', serial: D });
+  assert.equal(ref.data.message, 'Launched com.android.settings/.MainActivity');
+  assert.ok((await call('device_action', { action: 'clear', packageName: 'com.android.settings', serial: D })).err, 'clear needs a project');
 });

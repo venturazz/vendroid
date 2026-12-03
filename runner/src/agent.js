@@ -371,15 +371,21 @@ export function createAgentTools({ projects, builds, watchdog }) {
     },
     {
       name: 'device_action',
-      description: 'install (latest successful APK of the project, or buildId), launch, stop (force-stop) or clear (app data).',
+      description: 'Use this instead of tapping through the home screen. install = the latest successful APK of the project (or buildId); launch = start the app (finds the installed package, also <id>.debug, and its launcher activity); stop = force-stop; clear = wipe app data. For launch/stop of any other app (e.g. to study a reference app), pass packageName instead of project.',
       inputSchema: obj({
         action: { type: 'string', enum: ['install', 'launch', 'stop', 'clear'] },
         project: S.project, serial: S.serial, buildId: { type: 'string' },
-      }, ['action', 'project']),
+        packageName: { type: 'string', description: 'Android package, e.g. com.android.settings (launch/stop only)' },
+      }, ['action']),
       sideEffect: true,
-      run: async ({ action, project, serial, buildId }) => {
-        const p = proj(project);
+      run: async ({ action, project, serial, buildId, packageName }) => {
         const s = await device(serial);
+        if (packageName && !project) {
+          if (!['launch', 'stop'].includes(action)) throw bad('Without a project only launch and stop are allowed');
+          return adbm.deviceAction(action, s, packageName);
+        }
+        if (!project) throw bad('project (or packageName for launch/stop) is required');
+        const p = proj(project);
         if (action === 'install') {
           const b = buildId ? builds.get(buildId) : builds.latestApk(p.id);
           if (b?.artifactType === 'aab') throw bad('An .aab cannot be installed with adb');

@@ -341,9 +341,10 @@ export class BuildManager {
       if (b.options.autoLaunchAfterInstall) {
         this.#setState(b, 'launching');
         if (!b.options.autoInstallAfterBuild) await this.#ensureConnected(b, ctx, env);
-        const c = await this.#exec(b, ctx, config.adbBin, adbm.argsLaunch(b.deviceSerial, b.packageName), { env, timeoutMs: 30_000 });
+        const l = await adbm.launchApp(b.deviceSerial, b.packageName);
         check();
-        if (c !== 0) throw new Error(`adb launch exited with ${c}`);
+        this.#line(b, l.message);
+        if (!l.ok) throw new Error(l.message);
       }
       this.#finish(b, 'succeeded');
     } catch (e) {

@@ -206,7 +206,7 @@ test('build → install → launch, serialized, with live SSE and replay', async
   assert.equal(r.headers.get('content-type'), 'text/event-stream; charset=utf-8');
   assert.equal(r.headers.get('x-accel-buffering'), 'no');
   const text = await r.text();
-  for (const s of ['=== building ===', 'BUILD SUCCESSFUL', '=== installing ===', 'Success', '=== launching ===', 'Events injected', '=== succeeded ===']) {
+  for (const s of ['=== building ===', 'BUILD SUCCESSFUL', '=== installing ===', 'Success', '=== launching ===', 'Launched ', '=== succeeded ===']) {
     assert.ok(text.includes(s), `stream missing ${s}`);
   }
   assert.match(text, /event: end/);
